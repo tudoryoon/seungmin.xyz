@@ -4,7 +4,7 @@ import {parseAvatar,validAvatar,DEFAULT_PROMPT} from '../avatar.js';
 import {validProfile} from '../profile.js';
 const {Window}=await import(process.env.DOM_MODULE || 'happy-dom');
 const owner={id:'owner',user_metadata:{realm_profile:{version:1,name:'Fixture',age:30,gender:'unspecified',mbti:'',blood:''},realm_avatar:parseAvatar(DEFAULT_PROMPT)}};
-const seed=()=>({day:'2026-09-12',server_now:'2026-09-12T14:00:00Z',ends_at:'2026-09-12T15:00:00Z',revision:0,level:1,awarded:false,reward_policy:'kst_midnight',tasks:[]});
+const seed=()=>({day:'2026-09-12',server_now:'2026-09-12T14:00:00Z',ends_at:'2026-09-12T15:00:00Z',revision:0,level:1,awarded:false,reward_policy:'kst_midnight',period_policy:'kst_noon',tasks:[]});
 const clone=value=>JSON.parse(JSON.stringify(value));
 async function until(test){for(let i=0;i<500;i++){if(test())return;await new Promise(r=>setTimeout(r,2));}assert.ok(test(),'UI settles');}
 async function setup({page='test.html',view='calendar',saved=seed(),initial=owner,deferred=false}={}) {
@@ -41,14 +41,14 @@ try {
   $('daily-form').dispatchEvent(new w.Event('submit',{cancelable:true}));await until(()=>saved.tasks.length===2&&!$('daily-edit').disabled);
   assert.equal($('daily-groups').querySelector('b'),null);assert.equal($('daily-groups').querySelector('span').textContent,'<b>운동</b>');
   $('daily-groups').querySelector('input').click();await until(()=>saved.revision===2&&!$('daily-edit').disabled);
-  assert.equal($('daily-list').children.length,1);
+  assert.equal($('daily-list').querySelectorAll('[data-task-check]').length,1);
   assert.equal($('daily-completed-list').children.length,1);
   assert.equal($('daily-completed').open,true);
   $('daily-list').querySelector('input').click();await until(()=>saved.revision===3&&!$('daily-edit').disabled);
   assert.equal($('daily-status').textContent,'','completing every task adds no extra status copy');
   assert.equal(saved.level,1);assert.equal($('daily-panel').hidden,false);assert.equal($('daily-finish'),null);
   assert.ok([...$('daily-groups').querySelectorAll('input')].every(n=>!n.disabled),'completed checks remain reversible');
-  assert.equal($('daily-list').children.length,0);
+  assert.equal($('daily-list').querySelectorAll('[data-task-check]').length,0);
   assert.equal($('daily-empty').hidden,false);
   $('daily-completed-list').lastElementChild.querySelector('input').click();await until(()=>saved.revision===4&&!$('daily-edit').disabled);
   assert.equal(saved.tasks[1].completed,false);assert.equal($('daily-status').textContent,'');
@@ -63,7 +63,7 @@ try {
   $('refresh-records').click();await until(()=>$('daily-date').textContent.includes('13일')&&!$('daily-save').disabled);
   assert.equal($('daily-panel').hidden,false);assert.equal(w.document.querySelector('[data-player-level]').textContent,'LV. 2');
   assert.equal($('daily-status').textContent,'LV. 2 · 레벨 +1','actual level gains still announce after midnight');
-  app.account(null);await until(()=>$('daily-panel').hidden);assert.equal($('daily-list').children.length,0);
+  app.account(null);await until(()=>$('daily-panel').hidden);assert.equal($('daily-list').querySelectorAll('[data-task-check]').length,0);
 } finally {await app.w.happyDOM.close();}
 app=await setup({saved:{...seed(),revision:1,tasks:[{id:'a',title:'자료 읽기',completed:true,note:''},{id:'b',title:'운동',completed:false}]}});try {
   const {w,$,saved}=app;await until(()=>!$('daily-edit').disabled);
@@ -168,7 +168,7 @@ app=await setup({deferred:true});try {
 } finally {await app.w.happyDOM.close();}
 app=await setup({deferred:true});try {
   await until(app.hasPending);app.account(null);app.resolve({...seed(),tasks:[{id:'private',title:'Private',completed:true}]});
-  await new Promise(r=>setTimeout(r,15));assert.equal(app.$('daily-panel').hidden,true);assert.equal(app.$('daily-list').children.length,0);
+  await new Promise(r=>setTimeout(r,15));assert.equal(app.$('daily-panel').hidden,true);assert.equal(app.$('daily-list').querySelectorAll('[data-task-check]').length,0);
 } finally {await app.w.happyDOM.close();}
 app=await setup({page:'index.html',view:'map',saved:{...seed(),level:4}});try {
   await until(()=>app.w.document.querySelector('[data-player-level]').textContent==='LV. 4');
@@ -179,4 +179,32 @@ app=await setup({saved:{...seed(),reward_policy:undefined}});try {
   await until(()=>app.$('daily-error').textContent.includes('자정 정산 설정'));
   assert.equal(app.$('daily-save').disabled,true,'old instant-reward backends cannot receive new-client writes');
 } finally {await app.w.happyDOM.close();}
-console.log('PASS: persistent calendar-only panel, no popups or focus theft, reversible checks, midnight refresh, draft retention, other-dungeon isolation, private responses and map level display.');
+app=await setup({saved:{...seed(),server_now:'2026-09-12T02:59:59.500Z',tasks:[
+  {id:'am',title:'오전 미완료',period:'am',completed:false,note:'메모'},
+  {id:'done',title:'오전 완료',period:'am',completed:true},
+  {id:'pm',title:'오후 예정',period:'pm',completed:false}
+]}});try {
+  const {$}=app;await until(()=>!$('daily-edit').disabled);
+  assert.equal($('daily-am-list').querySelectorAll('input').length,1);
+  assert.equal($('daily-pm-list').querySelectorAll('input').length,1);
+  await until(()=>$('daily-am-list').querySelectorAll('input').length===0);
+  assert.equal($('daily-pm-list').querySelectorAll('input').length,2,'open page moves unfinished AM tasks automatically at noon');
+  assert.equal($('daily-completed-list').querySelector('.daily-period-badge').textContent,'오전');
+  assert.equal($('daily-pm-list').querySelector('.daily-task-note').textContent,'메모');
+  $('daily-edit').click();$('daily-add').click();
+  assert.equal($('daily-inputs').lastElementChild.querySelector('select').value,'pm','new tasks default to current KST period');
+}finally{await app.w.happyDOM.close();}
+app=await setup({saved:{...seed(),server_now:'2026-09-12T02:59:59.500Z',tasks:[{id:'am',title:'오전',period:'am',completed:false}]}});try {
+  const {w,$}=app;await until(()=>!$('daily-edit').disabled);$('daily-edit').click();
+  const input=$('daily-inputs').querySelector('input');input.value='작성 중인 내용';input.dispatchEvent(new w.Event('input'));input.focus();
+  await new Promise(resolve=>setTimeout(resolve,650));
+  assert.equal($('daily-inputs').querySelector('input'),input,'noon does not rebuild the open editor');
+  assert.equal(input.value,'작성 중인 내용');assert.equal(w.document.activeElement,input);
+  $('daily-cancel').click();assert.equal($('daily-am-list').querySelectorAll('input').length,0);
+  assert.equal($('daily-pm-list').querySelectorAll('input').length,1);
+}finally{await app.w.happyDOM.close();}
+app=await setup({saved:{...seed(),period_policy:undefined}});try {
+  await until(()=>app.$('daily-error').textContent.includes('오전·오후 저장 설정'));
+  assert.equal(app.$('daily-save').disabled,true,'do not silently lose periods on an old backend');
+}finally{await app.w.happyDOM.close();}
+console.log('PASS: daily grouping, KST noon rollover, preserved drafts/notes, current-period defaults, backend guard, reversible checks and account isolation.');

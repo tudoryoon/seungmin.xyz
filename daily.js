@@ -1,6 +1,6 @@
 import { validProfile } from './profile.js?v=20260924-2';
 import { validAvatar } from './avatar.js?v=20260924-2';
-import { createDailyHistory } from './daily-history.js?v=20260930-1';
+import { createDailyHistory } from './daily-history.js?v=20261019-1';
 
 const client = window.realmClient;
 const panel = document.getElementById('daily-panel');
@@ -10,7 +10,11 @@ panel.innerHTML = `
   <progress id="daily-meter" max="1" value="0" aria-label="오늘 완료한 할 일"></progress>
   <div id="daily-groups">
     <h3 id="daily-remaining-title" class="daily-group-title">남은 할 일</h3>
-    <ul id="daily-list" class="daily-list" aria-labelledby="daily-remaining-title"></ul>
+    <div id="daily-list">
+      <section class="daily-period" aria-labelledby="daily-am-title"><h4 id="daily-am-title">오전</h4><ul id="daily-am-list" class="daily-list"></ul><p id="daily-am-empty" class="daily-empty"></p></section>
+      <section class="daily-period" aria-labelledby="daily-pm-title"><h4 id="daily-pm-title">오후</h4><ul id="daily-pm-list" class="daily-list"></ul><p id="daily-pm-empty" class="daily-empty"></p></section>
+      <p class="daily-period-help">KST 정오 12시부터 오전의 미완료 할 일은 오후로 이동합니다.</p>
+    </div>
     <p id="daily-empty" class="daily-empty" hidden>오늘 할 일을 모두 마쳤어요.</p>
     <details id="daily-completed" open hidden><summary id="daily-completed-title">완료한 일 · 0개</summary>
       <ul id="daily-completed-list" class="daily-list" aria-labelledby="daily-completed-title"></ul>
@@ -27,6 +31,27 @@ const $ = id => document.getElementById(id);
 let user = null, epoch = 0, state = null, busy = false, loading = false, editing = false, dirty = false;
 let draft = [], failure = '', notice = '', blocked = false, deadline = 0, timer = 0, lastRead = 0;
 let logoutSnapshot = [];
+let noonTimer = 0, serverClock = 0, clockReadAt = 0;
+const now = () => serverClock ? serverClock + Math.max(0,Date.now()-clockReadAt) : Date.now();
+const noon = () => Date.parse((state?.day || new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now())))+'T12:00:00+09:00');
+const currentPeriod = () => now() >= noon() ? 'pm' : 'am';
+const taskPeriod = task => !task.completed && currentPeriod()==='pm' ? 'pm' : task.period || 'am';
+function updatePeriod() {
+  clearTimeout(noonTimer);noonTimer=0;
+  if (!state) return;
+  const remaining = noon()-now();
+  if (remaining>0) {noonTimer=setTimeout(updatePeriod,remaining+20);return;}
+  if (busy || loading) {noonTimer=setTimeout(updatePeriod,100);return;}
+  // Never rebuild an editor at noon: unsaved text and the cursor must survive.
+  if (!editing && active) {
+    const scroll=[];
+    for(let node=panel;node;node=node.parentElement)scroll.push([node,node.scrollTop]);
+    const focused=document.activeElement?.dataset.taskCheck;
+    render();
+    if(focused)panel.querySelector(`[data-task-check="${focused}"]`)?.focus({preventScroll:true});
+    scroll.forEach(([node,top])=>{node.scrollTop=top;});
+  }
+}
 let recovery = location.hash.includes('type=recovery') || new URLSearchParams(location.search).get('recovery') === '1';
 let active = false;
 const eligible = () => !!user && !recovery && validProfile(user.user_metadata?.realm_profile) && validAvatar(user.user_metadata?.realm_avatar)
@@ -38,6 +63,8 @@ function level(value) { document.querySelectorAll('[data-player-level]').forEach
 function errorText(error) {
   const message = error?.message || '';
   if (message === 'POLICY_PENDING') return '자정 정산 설정을 아직 적용하지 못했습니다.';
+  if (message === 'PERIOD_POLICY_PENDING') return '오전·오후 저장 설정이 아직 준비되지 않았습니다. 잠시 후 다시 불러와 주세요.';
+  if (message === 'INVALID_PERIOD') return '오전 또는 오후를 선택해 주세요.';
   if (/DAY_CHANGED/.test(message)) return '날짜가 바뀌었습니다. 오늘 목록을 다시 불러와 주세요.';
   if (/PLAN_CHANGED|ALREADY_COMPLETED/.test(message)) return '다른 화면에서 목록이 변경되었습니다. 다시 불러와 주세요.';
   if (/INVALID_TASKS/.test(message)) return '할 일은 최대 20개, 각 160자 이내로 적어 주세요.';
@@ -49,7 +76,7 @@ function errorText(error) {
 function controls() {
   const locked = busy || loading;
   panel.setAttribute('aria-busy', String(locked));
-  $('daily-live').querySelectorAll('button,input,textarea').forEach(node => { node.disabled = locked; });
+  $('daily-live').querySelectorAll('button,input,textarea,select').forEach(node => { node.disabled = locked; });
   $('daily-add').disabled = locked || draft.length >= 20;
   $('daily-save').disabled = locked || blocked || !state;
   $('daily-edit').disabled = locked || blocked || !state;
@@ -74,7 +101,7 @@ function render() {
   $('daily-view-actions').hidden = editing || !state;
   $('daily-cancel').hidden = !state?.tasks.length;
   $('daily-limit').textContent = `${draft.length} / 20`;
-  const remaining = [], completed = [];
+  const remaining = {am:[],pm:[]}, completed = [];
   tasks.forEach(task => {
     const li = document.createElement('li'), label = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span');
     input.type = 'checkbox'; input.checked = task.completed; input.dataset.taskCheck = task.id;
@@ -94,9 +121,16 @@ function render() {
       startEdit(); render();
       [...$('daily-inputs').querySelectorAll('textarea')].find(node => node.dataset.noteId === task.id)?.focus();
     });
-    li.append(editNote); (task.completed ? completed : remaining).push(li);
+    const period = taskPeriod(task);li.dataset.period = period;
+    if(task.completed){const badge=document.createElement('small');badge.className='daily-period-badge';badge.textContent=period==='am'?'오전':'오후';li.append(badge);}
+    li.append(editNote); (task.completed ? completed : remaining[period]).push(li);
   });
-  $('daily-list').replaceChildren(...remaining);
+  for(const period of ['am','pm']) {
+    $('daily-'+period+'-list').replaceChildren(...remaining[period]);
+    $('daily-'+period+'-title').textContent=`${period==='am'?'오전':'오후'} · ${remaining[period].length}개`;
+    $('daily-'+period+'-empty').hidden=remaining[period].length>0;
+    $('daily-'+period+'-empty').textContent=period==='am'&&currentPeriod()==='pm'?'오전 시간이 지났어요.':'남은 할 일이 없어요.';
+  }
   $('daily-completed-list').replaceChildren(...completed);
   $('daily-inputs').replaceChildren(...draft.map((task,index) => {
     const row = document.createElement('div'), input = document.createElement('input'), remove = document.createElement('button');
@@ -115,7 +149,13 @@ function render() {
     note.rows = 2; note.maxLength = 2000; note.value = task.note || ''; note.dataset.noteId = task.id;
     note.setAttribute('aria-label', `할 일 ${index+1} 메모 (선택)`); note.placeholder = '어떤 일을 했는지 짧게 남겨 보세요';
     note.addEventListener('input', () => { task.note = note.value; dirty = true; });
-    noteLabel.append(note); row.append(input,remove,noteLabel); return row;
+    const periodLabel=document.createElement('label'),period=document.createElement('select');
+    periodLabel.className='daily-period-field';periodLabel.append(document.createTextNode('시간대'));
+    period.innerHTML='<option value="am">오전</option><option value="pm">오후</option>';
+    period.value=task.period;period.setAttribute('aria-label',`할 일 ${index+1} 시간대`);
+    period.addEventListener('change',()=>{task.period=period.value;dirty=true;});
+    periodLabel.append(period);
+    noteLabel.append(note); row.append(input,remove,periodLabel,noteLabel); return row;
   }));
   if (state) level(state.level);
   controls(); icons();
@@ -123,25 +163,30 @@ function render() {
 }
 function startEdit() {
   editing = true; dirty = false;
-  draft = state.tasks.map(({id,title,note}) => ({id,title,note:note || ''}));
-  if (!draft.length && state.revision === 0) draft.push({id:crypto.randomUUID(),title:''});
+  draft = state.tasks.map(task => ({id:task.id,title:task.title,note:task.note || '',period:taskPeriod(task)}));
+  if (!draft.length && state.revision === 0) draft.push({id:crypto.randomUUID(),title:'',period:currentPeriod()});
 }
 function accept(next) {
   if (next?.reward_policy !== 'kst_midnight') throw new Error('POLICY_PENDING');
+  if (next?.period_policy !== 'kst_noon') throw new Error('PERIOD_POLICY_PENDING');
   if (!next || !Array.isArray(next.tasks) || !Number.isSafeInteger(next.level) || next.level < 1
     || !Number.isSafeInteger(next.revision) || typeof next.awarded !== 'boolean'
     || !/^\d{4}-\d{2}-\d{2}$/.test(next.day) || !Number.isFinite(Date.parse(next.server_now)) || !Number.isFinite(Date.parse(next.ends_at))
     || next.tasks.some(task => typeof task.id !== 'string' || typeof task.title !== 'string' || typeof task.completed !== 'boolean'
-      || (task.note != null && typeof task.note !== 'string'))) throw new Error('INVALID_STATE');
+      || (task.note != null && typeof task.note !== 'string')
+      || (task.period != null && !['am','pm'].includes(task.period)))) throw new Error('INVALID_STATE');
   const increased = state && next.level > state.level;
   const previousLevel = state?.level;
   state = next; dirty = false; blocked = false; failure = '';
+  serverClock=Date.parse(next.server_now);clockReadAt=Date.now();
   notice = increased ? `LV. ${state.level} · 레벨 +${next.level - previousLevel}` : '';
   editing = !state.tasks.length;
   if (editing) startEdit(); else draft = [];
   deadline = performance.now() + Math.max(0, Date.parse(state.ends_at) - Date.parse(state.server_now));
   clearTimeout(timer); timer = setTimeout(() => refresh(), Math.max(1000,deadline-performance.now()+150));
   render();
+  clearTimeout(noonTimer);noonTimer=0;
+  if(noon()>now())noonTimer=setTimeout(updatePeriod,noon()-now()+20);
   panel.classList.toggle('daily-awarded', !!increased);
   historyView.sync(true);
 }
@@ -185,8 +230,9 @@ async function mutate(action, values = {}, focusId) {
       for (let node = panel; node; node = node.parentElement) scrollPositions.push([node,node.scrollLeft,node.scrollTop]);
       windowPosition = [window.scrollX,window.scrollY];
       if (values.p_completed) {
-        const index = state.tasks.findIndex(task => task.id === focusId);
-        const ordered = [...state.tasks.slice(index+1),...state.tasks.slice(0,index)];
+        const visible = state.tasks.filter(task=>!task.completed).sort((a,b)=>taskPeriod(a).localeCompare(taskPeriod(b)));
+        const index = visible.findIndex(task => task.id === focusId);
+        const ordered = [...visible.slice(index+1),...visible.slice(0,index)];
         nextFocus = ordered.find(task => !task.completed)?.id || 'completed-summary';
       }
     }
@@ -211,11 +257,11 @@ async function mutate(action, values = {}, focusId) {
   }
 }
 $('daily-cancel').addEventListener('click',() => { if (dirty && !confirm('작성 중인 변경 내용을 버릴까요?')) return; editing = false; dirty = false; draft = []; render(); });
-$('daily-add').addEventListener('click',() => { if (draft.length >= 20) return; draft.push({id:crypto.randomUUID(),title:''}); dirty = true; render(); $('daily-inputs').lastElementChild.querySelector('input').focus(); });
+$('daily-add').addEventListener('click',() => { if (draft.length >= 20) return; draft.push({id:crypto.randomUUID(),title:'',period:currentPeriod()}); dirty = true; render(); $('daily-inputs').lastElementChild.querySelector('input').focus(); });
 $('daily-edit').addEventListener('click',() => { startEdit(); render(); ($('daily-inputs').querySelector('input') || $('daily-add')).focus(); });
 $('daily-form').addEventListener('submit',event => {
   event.preventDefault();
-  const tasks = draft.map(task => ({id:task.id,title:task.title.trim(),note:(task.note || '').trim()})).filter(task => task.title);
+  const tasks = draft.map(task => ({id:task.id,title:task.title.trim(),note:(task.note || '').trim(),period:task.period})).filter(task => task.title);
   if (tasks.length > 20 || tasks.some(task => task.title.length > 160)) { failure = errorText({message:'INVALID_TASKS'}); controls(); return; }
   if (tasks.some(task => task.note.length > 2000)) { failure = errorText({message:'INVALID_NOTE'}); controls(); return; }
   mutate('save',{p_tasks:tasks});
@@ -225,7 +271,7 @@ window.addEventListener('beforeunload',event => { if (dirty || busy) { event.pre
 window.addEventListener('journal-view',evaluate);
 $('refresh-records').addEventListener('click',() => refresh());
 new MutationObserver(() => evaluate()).observe(document.body,{attributes:true,attributeFilter:['data-view','class']});
-const onReturn = () => { if (!document.hidden && (performance.now()-lastRead>1000 || performance.now()>=deadline)) refresh(); };
+const onReturn = () => { if (!document.hidden) {updatePeriod();if(performance.now()-lastRead>1000 || performance.now()>=deadline)refresh();} };
 window.addEventListener('focus',onReturn); window.addEventListener('online',onReturn); document.addEventListener('visibilitychange',onReturn);
 window.addEventListener('pageshow',event => {
   if (!event.persisted) return;
@@ -234,7 +280,7 @@ window.addEventListener('pageshow',event => {
 function account(next) {
   if (user?.id !== next?.id) {
     unlockLogout();
-    epoch++; clearTimeout(timer); state = null; busy = false; loading = false; editing = false; dirty = false;
+    epoch++; clearTimeout(timer); clearTimeout(noonTimer);serverClock=0;clockReadAt=0;state = null; busy = false; loading = false; editing = false; dirty = false;
     draft = []; notice = ''; failure = ''; blocked = false; deadline = 0;
     $('daily-completed').open = true;
     active = false; panel.hidden = true; level(next ? '…' : 1); render();

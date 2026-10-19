@@ -29,6 +29,11 @@
 .daily-panel #daily-completed{margin-top:18px;border-top:1px solid #49605b}
 .daily-panel #daily-completed summary{cursor:pointer;min-height:42px}
 .daily-empty{font-size:13px;line-height:1.6;color:inherit;opacity:.7;margin:8px 0 16px}
+.daily-period{margin:8px 0 18px}.daily-period h4{margin:0;padding:8px 0;border-bottom:1px solid #49605b;font-size:14px;font-weight:600}
+.daily-period-help{font-size:11px;line-height:1.6;color:#a9bab1;margin:8px 0 14px}
+.daily-period-badge{display:block;margin:0 0 6px 33px;font-size:11px;color:#a9bab1}
+.daily-panel .daily-period-field{grid-column:1 / -1;display:flex;align-items:center;gap:10px;margin:0;padding:0;font-size:12px;color:#a9bab1}
+.daily-period-field select{font:inherit;font-size:16px;min-height:40px;padding:6px 12px;color:#e0ece6;background:#20352b;border:1px solid #49605b;border-radius:5px}
 .daily-list li{border-bottom:1px solid #304338}
 .daily-list label{display:flex;flex-direction:row;align-items:flex-start;gap:12px;padding:15px 0;line-height:1.6;cursor:pointer;margin:0;font-size:15px;color:#e0ece6;font-weight:400}
 .daily-list input[type=checkbox]{appearance:auto;width:21px;height:21px;min-width:21px;min-height:21px;margin:2px 0 0;accent-color:#8bd4a7;flex:none;padding:0}

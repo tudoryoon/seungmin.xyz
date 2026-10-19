@@ -12,7 +12,8 @@ export function createDailyHistory({panel, client, getUser, getState, isActive})
   const tasksForDate = day => {
     const current = getState();
     if (current?.day === day) return current.tasks;
-    return rows.filter(row => row.day === day).map(row => ({id:row.id,title:row.title,note:row.note || '',completed:row.completed_at !== null}));
+    return rows.filter(row => row.day === day).map(row => ({id:row.id,title:row.title,note:row.note || '',completed:row.completed_at !== null,
+      period:row.period==='pm'||!row.completed_at||Date.parse(row.completed_at)>=Date.parse(day+'T12:00:00+09:00')?'pm':'am'}));
   };
   function render() {
     const selected = selection()?.selected, current = getState();
@@ -30,6 +31,7 @@ export function createDailyHistory({panel, client, getUser, getState, isActive})
       checkbox.type = 'checkbox'; checkbox.checked = task.completed; checkbox.disabled = true;
       title.textContent = task.title; item.dataset.completed = String(task.completed);
       label.append(checkbox,title); item.append(label);
+      const badge=document.createElement('small');badge.className='daily-period-badge';badge.textContent=task.period==='pm'?'오후':'오전';item.append(badge);
       if (task.note) {
         const note = document.createElement('p'); note.className = 'daily-task-note'; note.textContent = task.note; item.append(note);
       }
@@ -47,7 +49,7 @@ export function createDailyHistory({panel, client, getUser, getState, isActive})
     try {
       const [year,month] = range.month.split('-').map(Number);
       const end = new Date(Date.UTC(year,month,1)).toISOString().slice(0,10);
-      const {data,error} = await client.from('daily_tasks').select('id,day,title,note,completed_at,position')
+      const {data,error} = await client.from('daily_tasks').select('id,day,title,note,period,completed_at,position')
         .eq('user_id',user.id).gte('day',`${range.month}-01`).lt('day',end).order('day').order('position').limit(620);
       if (token !== epoch || getUser()?.id !== user.id) return;
       if (error) throw error;
