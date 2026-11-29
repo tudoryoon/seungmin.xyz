@@ -45,7 +45,8 @@ try{
     let scene,camera,ratio=2;
     const renderer={domElement:{clientWidth:width,clientHeight:844},getPixelRatio:()=>ratio,setRenderTarget(){},clear(){},render(s,c){scene=s;camera=c;}};
     renderer.domElement.getBoundingClientRect=()=>({width,height:844,left:0,top:0});
-    const entry=createEntryParticles(renderer,()=>{});entry.render(0,0,{x:0,y:0},true);
+    let starts=0;
+    const entry=createEntryParticles(renderer,()=>{},()=>{starts++;return true;});entry.render(0,0,{x:0,y:0},true);
     const points=scene.children.filter(o=>o.isPoints),lines=scene.children.filter(o=>o.isLine);
     assert.equal(points.length,8);assert.equal(lines.length,9);
     const total=points.reduce((n,o)=>n+o.geometry.attributes.position.count,0);
@@ -53,7 +54,9 @@ try{
     const positions=points.map(o=>o.geometry.attributes.position.array.slice());
     const matrix=()=>points[0].material.uniforms.orbit.value.toArray(),front=matrix();
     listeners.pointerdown({isPrimary:true,button:0,pointerId:1,clientX:0,clientY:0});
+    listeners.pointermove({pointerId:1,clientX:1,clientY:2});assert.equal(starts,0,'tap jitter cannot rewind');
     listeners.pointermove({pointerId:1,clientX:70,clientY:50});listeners.pointerup({pointerId:1});
+    assert.equal(starts,1);
     entry.render(0,0,{},true);const rotated=matrix();assert.notDeepEqual(rotated,front);
     for(const p of [.1,.2,0]){
       entry.render(p,0,{},true);

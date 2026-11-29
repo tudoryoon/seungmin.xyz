@@ -46,6 +46,9 @@ try {
   touch('touchend',[]);
   w.scrollTo({top:700});await tick();assert.equal(entry.progress,.5);assert.equal(entered,0);
   w.scrollTo({top:280});await tick();assert.equal(entry.progress,.2,'scroll is reversible before entry');
+  assert.equal(entry.rewindForOrbit(),true);assert.equal(offset,0,'orbit rewinds the actual page');
+  w.scrollTo({top:308});assert.equal(entry.rewindForOrbit(),false,'Korea locks orbit even before the next scroll frame');
+  assert.equal(offset,308);await tick();
   w.scrollTo({top:1390});await tick();assert.equal(entered,0,'partial scroll does not enter');
   w.scrollTo({top:1400});await tick();assert.equal(entered,1);assert.equal(button.disabled,true);
   w.dispatchEvent(new w.Event('scroll'));await tick();assert.equal(entered,1,'only enters once');

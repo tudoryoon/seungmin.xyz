@@ -43,7 +43,7 @@ function material(ratio){
       }`});
 }
 
-export function createEntryParticles(renderer,onReady){
+export function createEntryParticles(renderer,onReady,startOrbit=()=>true){
   const scene=new THREE.Scene();scene.background=new THREE.Color('#03070b');
   const camera=new THREE.PerspectiveCamera(48,1,.005,100000);camera.position.z=1;
   const random=randomSequence(),mobile=innerWidth<760,objects=[];
@@ -106,14 +106,25 @@ export function createEntryParticles(renderer,onReady){
   const orientation=new THREE.Quaternion(),identity=new THREE.Quaternion(),display=new THREE.Quaternion();
   const step=new THREE.Quaternion(),axis=new THREE.Vector3(),basis=new THREE.Matrix4();
   let drag=null,animate=true;
+  function cancelDrag(){
+    const id=drag?.id;drag=null;
+    if(id!=null && handle.hasPointerCapture?.(id))handle.releasePointerCapture(id);
+  }
   handle?.addEventListener('pointerdown',event=>{
     if(!event.isPrimary || event.button!==0 || drag)return;
-    drag={id:event.pointerId,x:event.clientX,y:event.clientY,r:Math.max(1,handle.clientWidth/2)};
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,r:Math.max(1,handle.clientWidth/2),started:false,
+      panY:event.pointerType==='touch' && handle.hasAttribute('data-approaching')};
     handle.setPointerCapture(event.pointerId);
   });
   handle?.addEventListener('pointermove',event=>{
     if(!drag || drag.id!==event.pointerId)return;
     const dx=event.clientX-drag.x,dy=event.clientY-drag.y,length=Math.hypot(dx,dy);
+    if(handle.hidden){cancelDrag();return;}
+    if(!drag.started){
+      if(length<6)return;
+      if((drag.panY && Math.abs(dy)>Math.abs(dx)) || !startOrbit()){cancelDrag();return;}
+      drag.started=true;
+    }
     drag.x=event.clientX;drag.y=event.clientY;
     if(!length)return;
     axis.set(dy/length,dx/length,0);
@@ -122,22 +133,29 @@ export function createEntryParticles(renderer,onReady){
   });
   const release=event=>{if(drag?.id===event.pointerId)drag=null;};
   for(const type of ['pointerup','pointercancel','lostpointercapture'])handle?.addEventListener(type,release);
+  let viewHeight=0,lastDiameter=0;
+  function fitHandle(altitude){
+    if(!handle || handle.hidden)return;
+    const distance=4+altitude;
+    const diameter=Math.round(viewHeight*4/(Math.tan(camera.fov*Math.PI/360)*Math.sqrt(distance*distance-16)));
+    if(diameter!==lastDiameter){lastDiameter=diameter;handle.style.width=handle.style.height=diameter+'px';}
+  }
   function resize(){
     camera.aspect=(renderer.domElement.clientWidth||innerWidth)/Math.max(1,renderer.domElement.clientHeight||innerHeight);camera.updateProjectionMatrix();
     if(handle){
-      const rect=renderer.domElement.getBoundingClientRect(),distance=4+geographicJourney(0,camera.aspect).altitude;
-      const diameter=rect.height*4/(Math.tan(camera.fov*Math.PI/360)*Math.sqrt(distance*distance-16));
-      Object.assign(handle.style,{left:rect.left+rect.width/2+'px',top:rect.top+rect.height/2+'px',width:diameter+'px',height:diameter+'px'});
+      const rect=renderer.domElement.getBoundingClientRect();viewHeight=rect.height;
+      Object.assign(handle.style,{left:rect.left+rect.width/2+'px',top:rect.top+rect.height/2+'px'});
     }
     objects.forEach(object=>object.material.uniforms.ratio.value=renderer.getPixelRatio());
   }
   resize();
   return {ready:true,resize,render(progress,time,pointer,motion){
     animate=motion;
-    if(progress>.02 && drag){const id=drag.id;drag=null;if(handle.hasPointerCapture(id))handle.releasePointerCapture(id);}
+    if(handle?.hidden && drag)cancelDrag();
     display.copy(orientation).slerp(identity,ease(progress,.012,.18));
     basis.makeRotationFromQuaternion(display);
     const state=geographicJourney(progress,camera.aspect,motion),clock=motion?time:0;
+    fitHandle(state.altitude);
     const levels=[state.earthOpacity,state.earthOpacity*.65,state.regionOpacity,state.koreaOpacity,state.koreaOpacity*.7,state.metroOpacity,state.localOpacity,state.riverOpacity*.85];
     for(let i=0;i<objects.length;i++){
       const object=objects[i],u=object.material.uniforms;

@@ -2,7 +2,7 @@ import { parseAvatar, paintAvatar, validAvatar, avatarTraits, avatarTitle, DEFAU
 import { validProfile } from './profile.js?v=20260924-2';
 import { createDungeon } from './dungeon.js?v=20260930-1';
 import { resolveRealmStage } from './realm-route.js?v=20260927-1';
-import { createScrollEntry, entryScene } from './scroll-entry.js?v=20260924-2';
+import { createScrollEntry, entryScene, canOrbitAt } from './scroll-entry.js?v=20261129-rewind';
 
 const $ = id => document.getElementById(id);
 const client = window.realmClient;
@@ -59,8 +59,8 @@ $('motion').addEventListener('change', event => {
 });
 reducedQuery.addEventListener('change', () => { if (motionPreference === null) setMotion(!reducedQuery.matches); });
 // Rendering is optional: a failed GPU or module must never block account access.
-import('./portal.js?v=20261129-orbit').then(({ createPortal }) => {
-  portal = createPortal($('portal'), motion);
+import('./portal.js?v=20261129-rewind').then(({ createPortal }) => {
+  portal = createPortal($('portal'), motion, ()=>stage==='entry' && entrance.rewindForOrbit());
   portal.setStage(document.body.classList.contains('entry-flow')?'entry':stage);
   portal.setEntryProgress(entrance.progress);
 }).catch(() => {
@@ -71,7 +71,9 @@ import('./portal.js?v=20261129-orbit').then(({ createPortal }) => {
 const entrance=createScrollEntry({
   section:$('entry'),button:$('enter'),isActive:()=>sessionReady && !recovery && publicStages.includes(stage) && stage!=='research',motion:()=>motion,
   render(progress){
-    document.getElementById('globe-drag').hidden=progress>.012;
+    const globe=$('globe-drag');
+    globe.hidden=!canOrbitAt(progress);
+    globe.toggleAttribute('data-approaching',progress>0);
     document.body.style.setProperty('--entry-progress',progress);
     for(const [key,value] of Object.entries(entryScene(progress)))document.body.style.setProperty('--'+key,value);
     document.body.style.setProperty('--hub-reveal',Math.max(0,Math.min(1,(progress-.955)/.045)));

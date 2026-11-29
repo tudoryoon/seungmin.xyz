@@ -1,8 +1,8 @@
 import * as THREE from './vendor/three.module.js';
-import { createEntryParticles } from './entry-particles.js?v=20261129-orbit';
+import { createEntryParticles } from './entry-particles.js?v=20261129-rewind';
 
 // One renderer and one star field remain alive across every onboarding stage.
-export function createPortal(canvas, motion) {
+export function createPortal(canvas, motion, startOrbit) {
   let renderer, contextLost = false, failed = false, suspended = false;
   function useFallback(reason = 'unavailable') {
     canvas.hidden = true;
@@ -153,7 +153,7 @@ export function createPortal(canvas, motion) {
   });
   const stars=new THREE.Points(starGeometry,starMaterial);
   scene.add(stars);
-  const entryParticles=createEntryParticles(renderer,loop);
+  const entryParticles=createEntryParticles(renderer,loop,startOrbit);
   function applyPose(){
     camera.position.copy(base);
     camera.position.x+=drift.x*.35;
