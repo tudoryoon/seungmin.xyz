@@ -78,6 +78,49 @@ try {
   assert.equal(root.querySelector('h1').textContent,'Title ');assert.equal(root.querySelector('strong').textContent,'bold');assert.match(root.querySelector('code').textContent,/color=/);assert.ok(root.querySelector('a[href="https://example.com/p.pdf"]'));
   root.replaceChildren(renderNotionMarkdown('<table header-row="true">\n<tr><td>**Cell** <img src=x onerror=alert(1)></td></tr>\n</table>\n**After table**\n<empty-block/>\n![Image](https://example.com/image.png)',win.document));
   assert.equal(root.querySelector('td strong').textContent,'Cell');assert.equal(root.querySelectorAll('strong').length,2);assert.equal(root.querySelectorAll('[onerror]').length,0);assert.equal(root.querySelector('img').src,'https://example.com/image.png');
+  const callout = [
+    '<callout icon="💡" color="gray_bg">',
+    '\t**\\<Summary\\>**<br>Review **the trend<br>**<span color="yellow_bg">**after the close**</span><br>**\\***<span underline="true">**check support**</span>',
+    '</callout>',
+    '<empty-block/>',
+    '![](https://example.com/chart.png?X-Amz-Signature=fixture#notion_record=block.fixture)',
+    '**Next section**',
+    '- <span color="yellow_bg">**First item**</span><span underline="true">** **</span><span>**continued**</span>',
+    '\t- Nested item',
+    '<details color="blue">',
+    '<summary>**More**</summary>',
+    '\t<columns>',
+    '\t\t<column>',
+    '\t\t\t**Column text**',
+    '\t\t</column>',
+    '\t</columns>',
+    '</details>',
+    '<callout>',
+    '\t~~~text',
+    '\t</callout>',
+    '\t~~~',
+    '\t<callout>',
+    '\t\t**Nested callout**',
+    '\t</callout>',
+    '</callout>',
+    '<synced_block url="https://example.com/source">',
+    '\t**Synced content** <img src=x onerror=alert(1)>',
+    '</synced_block>'
+  ].join('\n');
+  root.replaceChildren(renderNotionMarkdown(callout,win.document));
+  assert.equal(root.querySelector('aside strong').textContent,'<Summary>');
+  assert.ok([...root.querySelectorAll('aside strong')].some(node=>node.textContent==='*'),'escaped bold asterisks stay literal');
+  assert.equal(root.querySelector('img').src,'https://example.com/chart.png?X-Amz-Signature=fixture#notion_record=block.fixture');
+  assert.equal(root.querySelector('aside img'),null,'the image after the callout is outside it');
+  assert.match(root.querySelector('ul ul li').textContent,/Nested item/);
+  assert.match(root.querySelector('li').textContent,/First item continued/);
+  assert.equal(root.querySelector('details summary strong').textContent,'More');
+  assert.equal(root.querySelector('details p strong').textContent,'Column text');
+  assert.match(root.querySelector('aside pre code').textContent,/<\/callout>/,'a closing tag inside a code fence stays literal');
+  assert.equal(root.querySelector('aside aside strong').textContent,'Nested callout');
+  assert.match(root.textContent,/Synced content/);
+  assert.doesNotMatch(root.textContent,/\*\*|X-Amz-Signature/);
+  assert.equal(root.querySelectorAll('[onerror]').length,0);
   const reader=createResearch(root,{data:merged});
   assert.match(root.textContent,/작성 2026.09.22 03:28 KST/);assert.match(root.textContent,/제목 날짜 2026.09.23/);
   const query=root.querySelector('#research-query');query.value='PLTR';query.dispatchEvent(new win.Event('input'));query.focus();

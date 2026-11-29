@@ -181,6 +181,7 @@ body[data-stage=research] .world-shade { opacity:.9; }
 .research-notion-body table { display: block; overflow-x: auto; max-width: 100%; border-collapse: collapse; }
 .research-notion-body th, .research-notion-body td { padding: 8px 12px; border: 1px solid #354139; min-width: 100px; }
 .research-notion-body blockquote { margin: 18px 0; padding: 2px 18px; border-left: 2px solid #709b85; color: #b6c4bc; }
+.research-notion-body aside { margin: 16px 0; padding: 10px 14px; border-left: 2px solid #709b85; background: #1c2621; }
 .research-notion-body h1, .research-notion-body h2 { font-size: 20px; }
 .research-notion-body h3, .research-notion-body h4 { font-size: 16px; }
 
