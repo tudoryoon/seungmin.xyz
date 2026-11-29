@@ -10,7 +10,7 @@
   let opened = false, soundEnabled = true, flipTimer = 0, touch = null, filtersOpen = false, gridSelection = null;
   // Keep the month within reach on phones; users can still expand the filters.
   if (window.matchMedia('(max-width: 860px)').matches) $('google-visibility').open = false;
-  document.querySelector('.notebook-binding').replaceChildren(...Array.from({length:13}, () => document.createElement('span')));
+  $('notebook-binding').replaceChildren(...Array.from({length:13}, () => document.createElement('span')));
   try { soundEnabled = localStorage.getItem(soundKey) !== 'off'; } catch {}
   const selection = () => window.journalCalendar.range().selected;
   const localToday = () => {
@@ -38,18 +38,24 @@
     $('notebook-previous').disabled = day <= '1900-01-01';
     $('notebook-next').disabled = day >= '2100-12-31';
   }
-  function show(value, focus = false) {
+  function show(value, focus = false, meeting = false) {
     gridSelection = null;
     if (value && !opened) { filtersOpen = $('google-visibility').open; $('google-visibility').open = false; }
     else if (!value && opened) $('google-visibility').open = filtersOpen;
-    opened = value; document.body.dataset.scheduleMode = value ? 'notebook' : 'calendar';
+    opened = value;
+    const mode = meeting ? 'meeting' : value ? 'notebook' : 'calendar';
+    document.body.dataset.scheduleMode = mode;
     // Move the original views, preserving their handlers, drafts and account isolation.
     (value ? $('notebook-agenda-slot') : agendaHome).append(agenda);
     (value ? $('notebook-tasks-slot') : tasksHome).append(tasks);
     workspace.hidden = value; notebook.hidden = !value;
-    $('calendar-mode').setAttribute('aria-pressed', String(!value));
+    $('schedule-standard').hidden = $('add-event').hidden = meeting;
+    $('meeting-content').hidden = !meeting;
+    $('meeting-mode').setAttribute('aria-pressed', String(meeting));
+    $('calendar-mode').setAttribute('aria-pressed', String(!value && !meeting));
     $('notebook-mode').setAttribute('aria-pressed', String(value));
     sync();
+    window.dispatchEvent(new CustomEvent('journal-schedule-mode', {detail:mode}));
     if (focus) {
       if (value) { $('notebook-date').focus({preventScroll:true}); notebook.scrollIntoView({block:'start',behavior:'instant'}); }
       else {
@@ -83,7 +89,11 @@
   $('calendar-mode').addEventListener('click', () => show(false, true));
   $('notebook-calendar').addEventListener('click', () => show(false, true));
   $('notebook-mode').addEventListener('click', () => show(true, true));
+  $('meeting-mode').addEventListener('click', () => {
+    if (window.journalCloud?.user && document.body.dataset.scheduleMode !== 'meeting') show(false, false, true);
+  });
   window.addEventListener('journal-date-select', event => {
+    if (document.body.dataset.scheduleMode === 'meeting') return;
     if (gridSelection === event.detail) show(true, true);
     else gridSelection = event.detail;
   });

@@ -1,0 +1,64 @@
+.meeting-notes { margin: 0 auto; padding: 18px 8px 24px; text-align: left; }
+.meeting-header, .meeting-toolbar, .meeting-actions, .meeting-controls, .meeting-feedback {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.meeting-header { justify-content: space-between; min-height: 46px; margin-bottom: 16px; }
+.meeting-header h2 { margin: 0; font-size: 23px; }
+.meeting-toolbar { flex-wrap: wrap; margin-bottom: 14px; justify-content: space-between; }
+.meeting-toolbar label, #meeting-gate label { font-size: 13px; color: #d2cfc8; }
+.meeting-toolbar label { flex-direction: row; align-items: center; gap: 8px; }
+.meeting-toolbar :is(input, select) { padding: 7px 10px; width: auto; }
+.meeting-notes input, .meeting-notes select, .meeting-notes button {
+  min-height: 40px;
+  font-size: 14px;
+}
+.meeting-notes button:not(.primary) {
+  color: #e8e4de;
+  border: 1px solid #807b756a;
+  border-radius: 5px;
+  padding: 6px 10px;
+  background: #161a21;
+}
+.meeting-notes button:disabled { opacity: .45; }
+.meeting-notes .icon-button { width: 40px; }
+.meeting-notes .primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.meeting-notes svg { width: 16px; height: 16px; }
+#meeting-gate { display: grid; gap: 12px; max-width: 300px; margin: 42px auto 0; }
+#meeting-gate label { margin: 0; }
+#meeting-gate input { width: 100%; }
+#meeting-book { --paper: #29262a; --rule: #ded6db15; border-color: #645b64; }
+#meeting-book .notebook-page {
+  height: auto;
+  min-height: 0;
+  background-image: none;
+  gap: 10px;
+  color: #e9dfe6;
+  font-size: 14px;
+}
+#meeting-book .notebook-tasks-page { background-color: #2d292c; }
+#meeting-book textarea {
+  width: 100%;
+  min-height: 224px;
+  max-height: 65vh;
+  padding: 0;
+  color: #f0e8eb;
+  font-size: 16px;
+  line-height: 32px;
+  border: 0;
+  border-radius: 0;
+  background: repeating-linear-gradient(transparent 0, transparent 31px, #ded6db26 31px, #ded6db26 32px);
+  resize: vertical;
+}
+#meeting-book textarea::placeholder { color: #bdb1bb; }
+.meeting-actions { justify-content: flex-end; margin-top: 18px; }
+.meeting-feedback { justify-content: center; flex-wrap: wrap; min-height: 24px; }
+.meeting-feedback p { color: #e3d1c5; font-size: 13px; }
+@media (max-width: 760px) {
+  .schedule-actions { flex-wrap: wrap; gap: 6px; }
+  .meeting-notes { padding-inline: 2px; }
+  #meeting-book .notebook-page { padding: 18px 14px 18px 24px; }
+  #meeting-book textarea { min-height: 128px; }
+  #meeting-book .notebook-tasks-page { border-top: 1px solid #ded6db24; }
+}

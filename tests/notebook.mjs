@@ -74,7 +74,14 @@ try {
   await until(()=>$('storage-status').textContent.includes('온라인 저장'));
   clickDate('2028-03-01');calendarVisible();
   $('notebook-mode').click();$('add-event').click();assert.ok($('editor').open);assert.equal($('record-date').value,'2028-03-01');$('editor').close();
+  $('meeting-mode').click();assert.equal($('meeting-content').hidden,false);
+  assert.equal($('schedule-standard').hidden,true);assert.equal($('add-event').hidden,true);
+  assert.equal($('meeting-workspace').hidden,true,'the meeting notebook starts locked');
+  $('calendar-mode').click();assert.equal($('meeting-content').hidden,true);
+  assert.equal($('schedule-standard').hidden,false);assert.equal($('add-event').hidden,false);
+  $('meeting-mode').click();
   w.journalCloud.user=null;w.dispatchEvent(new w.Event('journal-account'));await pause();assert.equal($('schedule-notebook').hidden,true);
+  assert.equal($('meeting-content').hidden,true,'account sign-out closes the private tab');
   const sound=await readFile(new URL('../assets/audio/page-turn.wav',import.meta.url));assert.equal(sound.toString('ascii',0,4),'RIFF');assert.ok(sound.length>1000);
   console.log('PASS: first date click selects, repeat click/button opens notebook, focus and navigation resets, month/leap-year navigation, original views/drafts, bounded animation, real audio/mute/failure, keyboard/touch, picker validation, editor date and logout.');
 } finally {await w.happyDOM.close();}
