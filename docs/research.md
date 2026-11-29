@@ -156,7 +156,7 @@ The password gate protects both catalog and hydration responses. The server chec
 
 Cloudflare Cache API stores only AES-GCM encrypted cache entries under token/secret-derived opaque keys. This cache is opportunistic and may be evicted; Notion is the durable source of truth. No plaintext research content or Notion token is committed or put in localStorage/service-worker caches. Server/client responses are private/no-store. Requests are sequential with pacing and one bounded 429 retry. Functions/API usage still follows the services' current quotas; no paid plan was enabled.
 
-Local preview: set `RESEARCH_SECRET_FILE` and `NOTION_TOKEN_FILE` to mode-0600 files outside the repository and run `node dev-server.mjs 4181`. Production needs the matching `RESEARCH_SECRET` and `NOTION_TOKEN` secrets before deployment.
+Local preview: set `RESEARCH_PASSWORD` in the process environment, point `RESEARCH_SECRET_FILE` and `NOTION_TOKEN_FILE` to mode-0600 files outside the repository, and run `node dev-server.mjs 4181`. Production requires the matching `RESEARCH_SECRET` and a `RESEARCH_PASSWORD` secret. Set `NOTION_TOKEN` to enable live Notion synchronization.
 
 Tests: `JSDOM_MODULE=/path/to/jsdom/lib/api.js node --test tests/notion-research.mjs`, plus the existing Research access/reader/route suites. Tests use synthetic pages and exercise KST date boundaries, root scoping, removed pages, revocation despite cache, encrypted cache storage, rate limits, source date differences, markdown sanitization and progressive client updates. DOMPurify security assertions run against JSDOM, not Happy DOM.
 
@@ -202,7 +202,9 @@ The default reader has a chronological list, article and evidence sidebar. Mobil
 
 The endpoint rejects cross-origin mutations, bounds request size, and sends private/no-store responses. Five failed attempts per IP in 15 minutes trigger a best-effort per-isolate throttle, not a durable/global rate limit. Client code stores neither passwords nor record data in localStorage. Missing or invalid server secrets fail closed. Existing Supabase account permissions are unchanged.
 
-To replace the reviewed snapshot, keep the plaintext JSON outside the repo and run `scripts/seal-research.mjs` with `RESEARCH_PASSWORD` in the process environment. The script writes a new ciphertext module and a separate mode-0600 secret file. Set the matching Cloudflare Production secret before deploying. Do not commit the secret or input file; rotating it invalidates prior sessions. Production and Preview secrets are independent; unconfigured previews remain locked.
+To change the Research password, edit the `RESEARCH_PASSWORD` secret in Cloudflare Pages for the `seungmin-xyz` Production environment and redeploy. The access function requires this separate secret, and changing its value invalidates cookies signed with the previous value. `RESEARCH_SECRET` stays paired with the encrypted data, including when the password changes.
+
+To replace the reviewed snapshot, keep the plaintext JSON outside the repo and run `node scripts/seal-research.mjs input.json lib/research-sealed.js private-secret-file`. The script writes a new ciphertext module and a separate mode-0600 key file. Set the matching Cloudflare Production `RESEARCH_SECRET` before deploying. Keep the key and input file out of Git. Production and Preview secrets are independent, and unconfigured previews remain locked.
 
 ## Next: Source Ingestion
 
