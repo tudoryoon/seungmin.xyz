@@ -21,9 +21,9 @@ const dateLabel = value => dayFormat.format(new Date(value + 'T12:00:00Z'));
 book.querySelector('.notebook-binding').replaceChildren(...Array.from({ length: 6 }, () => document.createElement('span')));
 
 async function api(method, query = '', body) {
-  const { data, error } = await window.realmClient.auth.getSession();
-  if (error || !data?.session?.access_token) throw Object.assign(new Error('account'), { status: 401 });
-  const headers = { Authorization: 'Bearer ' + data.session.access_token };
+  const { data: account, error } = await window.realmClient.auth.getSession();
+  if (error || !account?.session?.access_token) throw Object.assign(new Error('account'), { status: 401 });
+  const headers = { Authorization: 'Bearer ' + account.session.access_token };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(endpoint + query, {
     method, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
