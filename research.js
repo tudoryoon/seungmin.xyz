@@ -63,11 +63,84 @@ export function createResearch(root, { data, loadGraph = () => import('./vendor/
     <nav class="research-mobile-nav" aria-label="Research 패널"><button type="button" data-research-panel="list" aria-pressed="true">목록</button><button type="button" data-research-panel="record" aria-pressed="false">본문</button><button type="button" data-research-panel="context" aria-pressed="false">관련 기록</button></nav>
     <div class="research-layout">
       <aside class="research-index research-scroll" aria-label="날짜별 기록"><div class="research-index-heading"><h3>기록</h3><span id="research-count" role="status"></span></div><div id="research-list"></div><p id="research-empty" class="research-empty" hidden>일치하는 기록이 없습니다.</p></aside>
-      <div class="research-main"><article id="research-reader" class="research-reader research-scroll" aria-labelledby="research-record-title"></article><section id="research-graph-view" class="research-graph-view" aria-label="기록 관계망" hidden><header class="research-graph-heading"><div><span class="research-eyebrow">연결</span><h3 id="research-graph-title"></h3></div><div class="research-graph-tools"><button type="button" id="research-zoom-out" class="icon-button" title="관계망 축소" aria-label="관계망 축소"><i data-lucide="minus" aria-hidden="true"></i></button><button type="button" id="research-zoom-in" class="icon-button" title="관계망 확대" aria-label="관계망 확대"><i data-lucide="plus" aria-hidden="true"></i></button><button type="button" id="research-fit" class="icon-button" title="관계망 전체 보기" aria-label="관계망 전체 보기"><i data-lucide="maximize" aria-hidden="true"></i></button></div></header><div id="research-graph" class="research-graph" role="img" aria-label="선택한 기록과 관련 기록의 관계망"></div><p id="research-graph-status" role="status"></p><nav id="research-graph-links" aria-label="관계망의 기록"></nav><div class="research-legend"><span>기록 기반</span><span>연결 제안</span></div></section><p id="research-main-empty" class="research-empty" hidden>다른 검색어 또는 주제를 선택해 주세요.</p></div>
+      <div class="research-main">
+        <div id="research-reader-frame" class="research-reader-frame">
+          <button type="button" id="research-reader-expand" class="icon-button" title="본문 전체화면" aria-label="본문 전체화면"><i data-lucide="maximize" aria-hidden="true"></i></button>
+          <article id="research-reader" class="research-reader research-scroll" aria-labelledby="research-record-title"></article>
+        </div>
+        <section id="research-graph-view" class="research-graph-view" aria-label="기록 관계망" hidden><header class="research-graph-heading"><div><span class="research-eyebrow">연결</span><h3 id="research-graph-title"></h3></div><div class="research-graph-tools"><button type="button" id="research-zoom-out" class="icon-button" title="관계망 축소" aria-label="관계망 축소"><i data-lucide="minus" aria-hidden="true"></i></button><button type="button" id="research-zoom-in" class="icon-button" title="관계망 확대" aria-label="관계망 확대"><i data-lucide="plus" aria-hidden="true"></i></button><button type="button" id="research-fit" class="icon-button" title="관계망 전체 보기" aria-label="관계망 전체 보기"><i data-lucide="maximize" aria-hidden="true"></i></button></div></header><div id="research-graph" class="research-graph" role="img" aria-label="선택한 기록과 관련 기록의 관계망"></div><p id="research-graph-status" role="status"></p><nav id="research-graph-links" aria-label="관계망의 기록"></nav><div class="research-legend"><span>기록 기반</span><span>연결 제안</span></div></section>
+        <p id="research-main-empty" class="research-empty" hidden>다른 검색어 또는 주제를 선택해 주세요.</p>
+      </div>
       <aside class="research-context research-scroll" aria-label="관련 기록과 근거"><div class="research-context-heading"><h3>관련 기록</h3><label class="research-suggestions"><input id="research-suggestions" type="checkbox" checked>제안 포함</label></div><div id="research-relations"></div></aside>
     </div>
     <section id="research-sector-view" class="research-sector-view" aria-label="섹터 지도" hidden></section>
-    <footer class="research-footer"><span id="research-snapshot-label"></span><span id="research-sync-status" role="status"></span></footer>`;
+    <footer class="research-footer"><span id="research-snapshot-label"></span><span id="research-sync-status" role="status"></span></footer>
+    <dialog id="research-reading-dialog" class="research-reading-dialog" aria-labelledby="research-record-title"></dialog>`;
+  const readerFrame = $('research-reader-frame'), readerHome = readerFrame.parentElement;
+  const article = $('research-reader'), expandButton = $('research-reader-expand'), readingDialog = $('research-reading-dialog');
+  let fullscreenPending = false, nativeExit = null;
+  const canExpand = () => !destroyed && !root.hidden && !readerFrame.hidden && document.body.dataset.stage === 'research';
+
+  function setReadingExpanded(open, top, restoreFocus = true) {
+    readerFrame.toggleAttribute('data-expanded', open);
+    const label = open ? '본문 전체화면 닫기' : '본문 전체화면';
+    expandButton.title = label;
+    expandButton.setAttribute('aria-label', label);
+    expandButton.replaceChildren(icon(open ? 'minimize' : 'maximize'));
+    icons();
+    article.scrollTop = top;
+    if (restoreFocus && canExpand()) expandButton.focus({ preventScroll: true });
+  }
+  function exitReading(restoreFocus = true) {
+    if (!readerFrame.hasAttribute('data-expanded')) return;
+    const top = article.scrollTop;
+    if (document.fullscreenElement === readerFrame) {
+      if (nativeExit) return;
+      nativeExit = { top, restoreFocus };
+      void document.exitFullscreen().catch(() => { nativeExit = null; });
+      return;
+    }
+    if (readingDialog.open) {
+      readingDialog.close();
+      readerHome.prepend(readerFrame);
+    }
+    setReadingExpanded(false, top, restoreFocus);
+  }
+  async function expandReading() {
+    if (readerFrame.hasAttribute('data-expanded')) { exitReading(); return; }
+    if (!canExpand() || fullscreenPending) return;
+    const top = article.scrollTop;
+    if (document.fullscreenEnabled && readerFrame.requestFullscreen) {
+      fullscreenPending = true;
+      try {
+        await readerFrame.requestFullscreen();
+      } catch {
+        // The full-viewport reader also works when native fullscreen is disallowed.
+      } finally { fullscreenPending = false; }
+      if (document.fullscreenElement === readerFrame) {
+        if (canExpand()) setReadingExpanded(true, top);
+        else void document.exitFullscreen().catch(() => {});
+        return;
+      }
+    }
+    if (!canExpand()) return;
+    readingDialog.append(readerFrame);
+    readingDialog.showModal();
+    setReadingExpanded(true, top);
+  }
+  listen(expandButton, 'click', expandReading);
+  listen(readerFrame, 'keydown', event => {
+    if (event.key === 'Escape' && readerFrame.hasAttribute('data-expanded')) {
+      event.preventDefault(); exitReading();
+    }
+  });
+  listen(readingDialog, 'cancel', event => { event.preventDefault(); exitReading(); });
+  listen(document, 'fullscreenchange', () => {
+    if (document.fullscreenElement === readerFrame || readingDialog.open || !readerFrame.hasAttribute('data-expanded')) return;
+    const { top, restoreFocus } = nativeExit || { top: article.scrollTop, restoreFocus: true };
+    nativeExit = null;
+    setReadingExpanded(false, top, restoreFocus);
+  });
   const zoomLevel = element('output', 'research-zoom-level', '100%');
   root.querySelector('.research-legend').prepend(element('span', 'research-legend-strong', '긴밀한 연관'));
   zoomLevel.id = 'research-zoom-level'; zoomLevel.setAttribute('aria-label', '관계망 확대율');
@@ -342,7 +415,7 @@ export function createResearch(root, { data, loadGraph = () => import('./vendor/
     $('research-sector-view').hidden = !sectors;
     root.querySelector('.research-layout').hidden = sectors;
     root.querySelectorAll('[data-research-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.researchView === state.view)));
-    if (sectors) { stopGraph(); sectorMap.update(data, state.sector); icons(); return; }
+    if (sectors) { exitReading(false); stopGraph(); sectorMap.update(data, state.sector); icons(); return; }
     const records = filterRecords(index, state);
     if (records.length && !records.some(r => r.id === state.note)) {
       state.note = records[0].id; state.section = '';
@@ -354,7 +427,9 @@ export function createResearch(root, { data, loadGraph = () => import('./vendor/
     $('research-reset').disabled = !state.query && !state.month && !state.entity && !state.tag;
     root.querySelectorAll('[data-research-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.researchView === state.view)));
     updatePanels(); renderList(records);
-    $('research-reader').hidden = !record || state.view !== 'read';
+    const reading = !!record && state.view === 'read';
+    if (!reading) exitReading(false);
+    readerFrame.hidden = article.hidden = !reading;
     $('research-graph-view').hidden = !record || state.view !== 'graph';
     $('research-main-empty').hidden = !!record;
     if (!record) { stopGraph(); $('research-relations').replaceChildren(); icons(); return; }
@@ -377,7 +452,7 @@ export function createResearch(root, { data, loadGraph = () => import('./vendor/
   const zoom = factor => { if (cy) cy.zoom({ level: Math.max(cy.minZoom(), Math.min(cy.maxZoom(), cy.zoom() * factor)), renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } }); };
   listen($('research-zoom-in'), 'click', () => zoom(1.25)); listen($('research-zoom-out'), 'click', () => zoom(.8));
   const restore = () => {
-    if (document.body.dataset.stage !== 'research') { stopGraph(); return; }
+    if (document.body.dataset.stage !== 'research') { exitReading(false); stopGraph(); return; }
     state = readResearchRoute(window.location.hash, index);
     if (state.section) mobile = 'record';
     render();
@@ -395,7 +470,7 @@ export function createResearch(root, { data, loadGraph = () => import('./vendor/
       data = next; index = createResearchIndex(data); resolveLink = createResearchLinkResolver(index.records.values()); refreshMetadata(); render();
       for (const [node, top] of scroll) node.scrollTop = top;
     },
-    destroy() { destroyed = true; stopGraph(); sectorMap.destroy(); observer?.disconnect(); listeners.forEach(dispose => dispose()); } };
+    destroy() { destroyed = true; exitReading(false); stopGraph(); sectorMap.destroy(); observer?.disconnect(); listeners.forEach(dispose => dispose()); } };
 }
 
 export function createResearchGate(root, { fetchRequest = (...args) => fetch(...args), createReader = createResearch } = {}) {

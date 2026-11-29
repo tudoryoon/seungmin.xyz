@@ -50,6 +50,29 @@ body[data-stage=research] .world-shade { opacity:.9; }
 .research-record-name { font-size:13px;line-height:1.6;overflow-wrap:anywhere; }
 .research-record-link[aria-current] .research-record-name { color:#c5edce; }
 .research-main { min-width:0;min-height:0;position:relative; }
+.research-reader-frame { position:relative;height:100%;min-height:0; }
+#research-reader-expand { position:absolute;z-index:1;top:12px;right:12px;background:#18221d;border:1px solid var(--r-line); }
+.research-reader-frame .research-record-heading { padding-right:40px; }
+.research-reading-dialog {
+  position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;height:100%;max-width:none;max-height:none;
+  overflow:hidden;background:#101513;color:inherit;
+}
+.research-reader-frame[data-expanded] { width:100%;height:100%;background:#101513; }
+.research-reader-frame[data-expanded] #research-reader-expand {
+  top:max(12px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));
+}
+.research-reader-frame[data-expanded] .research-reader {
+  padding-block:max(60px,env(safe-area-inset-top)) max(42px,env(safe-area-inset-bottom));
+  padding-left:max(20px,calc((100% - 1080px) / 2),env(safe-area-inset-left));
+  padding-right:max(20px,calc((100% - 1080px) / 2),env(safe-area-inset-right));
+}
+.research-reader-frame[data-expanded] .research-record-heading { padding-right:0; }
+.research-reader-frame[data-expanded] .research-record-heading h3 { font-size:30px; }
+.research-reader-frame[data-expanded] .research-section :is(p,li),.research-reader-frame[data-expanded] .research-notion-body { font-size:17px;line-height:1.8; }
+@media(max-width:640px) {
+  .research-reader-frame[data-expanded] .research-record-heading h3 { font-size:24px; }
+  .research-reader-frame[data-expanded] .research-section :is(p,li),.research-reader-frame[data-expanded] .research-notion-body { font-size:16px; }
+}
 .research-reader { height:100%;padding:30px 36px 34px; }
 .research-meta { display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:10px;color:var(--r-muted);line-height:1.6; }
 .research-kind { color:#c5b9de; }

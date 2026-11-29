@@ -34,6 +34,22 @@ try{
   assert.equal(root.querySelectorAll('.research-record-link').length,6);
   assert.equal($('research-record-title').textContent,'FDE 전성시대');
   assert.equal(root.querySelectorAll('.research-relation').length,2);
+  const article=$('research-reader'), readingDialog=$('research-reading-dialog'), expand=$('research-reader-expand');
+  article.scrollTop=180;
+  expand.click();
+  assert.equal(readingDialog.open,true,'the viewport dialog works without native fullscreen');
+  assert.equal(readingDialog.querySelector('article'),article,'fullscreen uses the same article');
+  assert.equal(expand.getAttribute('aria-label'),'본문 전체화면 닫기');
+  assert.equal(article.scrollTop,180);
+  article.scrollTop=230;
+  reader.update(data);
+  assert.equal(readingDialog.open,true,'live sync leaves fullscreen open');
+  assert.equal(article.scrollTop,230);
+  readingDialog.dispatchEvent(new window.Event('cancel',{cancelable:true}));
+  assert.equal(readingDialog.open,false);
+  assert.equal(article.closest('.research-main'),root.querySelector('.research-main'));
+  assert.equal(article.scrollTop,230,'the reader returns to its previous scroll position');
+  assert.equal(window.document.activeElement,expand);
   $('research-suggestions').click();assert.equal(root.querySelectorAll('.research-relation').length,1);
   $('research-query').value='엔비디아';$('research-query').dispatchEvent(new window.Event('input'));
   assert.equal(root.querySelectorAll('.research-record-link').length,1);assert.match($('research-record-title').textContent,/NVDA/);
@@ -44,6 +60,7 @@ try{
   const saved=reader.getState();window.history.replaceState(null,'','#research?note=jev-20260923');window.dispatchEvent(new window.Event('realm-view'));assert.equal($('research-record-title').textContent,'JEV 모델 스터디');
   window.history.replaceState(null,'',researchHref(saved));window.dispatchEvent(new window.Event('realm-view'));assert.equal(reader.getState().note,saved.note);
   root.querySelector('[data-research-view=graph]').click();await Promise.resolve();await Promise.resolve();assert.match($('research-graph-status').textContent,/표시하지 못/);assert.ok($('research-graph-links').children.length);
+  assert.equal($('research-reader-frame').hidden,true,'the reading control is absent in the graph');
   root.querySelector('[data-research-panel=list]').click();assert.equal(root.dataset.panel,'list');
   for(const a of root.querySelectorAll('a[target=_blank]')){assert.ok(a.href.startsWith('https://'));assert.equal(a.rel,'noopener noreferrer');}
   assert.match($('research-snapshot-label').textContent,/2026.09.27/);
