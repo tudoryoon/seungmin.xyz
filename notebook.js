@@ -38,24 +38,18 @@
     $('notebook-previous').disabled = day <= '1900-01-01';
     $('notebook-next').disabled = day >= '2100-12-31';
   }
-  function show(value, focus = false, meeting = false) {
+  function show(value, focus = false) {
     gridSelection = null;
     if (value && !opened) { filtersOpen = $('google-visibility').open; $('google-visibility').open = false; }
     else if (!value && opened) $('google-visibility').open = filtersOpen;
-    opened = value;
-    const mode = meeting ? 'meeting' : value ? 'notebook' : 'calendar';
-    document.body.dataset.scheduleMode = mode;
+    opened = value; document.body.dataset.scheduleMode = value ? 'notebook' : 'calendar';
     // Move the original views, preserving their handlers, drafts and account isolation.
     (value ? $('notebook-agenda-slot') : agendaHome).append(agenda);
     (value ? $('notebook-tasks-slot') : tasksHome).append(tasks);
     workspace.hidden = value; notebook.hidden = !value;
-    $('schedule-standard').hidden = $('add-event').hidden = meeting;
-    $('meeting-content').hidden = !meeting;
-    $('meeting-mode').setAttribute('aria-pressed', String(meeting));
-    $('calendar-mode').setAttribute('aria-pressed', String(!value && !meeting));
+    $('calendar-mode').setAttribute('aria-pressed', String(!value));
     $('notebook-mode').setAttribute('aria-pressed', String(value));
     sync();
-    window.dispatchEvent(new CustomEvent('journal-schedule-mode', {detail:mode}));
     if (focus) {
       if (value) { $('notebook-date').focus({preventScroll:true}); notebook.scrollIntoView({block:'start',behavior:'instant'}); }
       else {
@@ -89,11 +83,7 @@
   $('calendar-mode').addEventListener('click', () => show(false, true));
   $('notebook-calendar').addEventListener('click', () => show(false, true));
   $('notebook-mode').addEventListener('click', () => show(true, true));
-  $('meeting-mode').addEventListener('click', () => {
-    if (window.journalCloud?.user && document.body.dataset.scheduleMode !== 'meeting') show(false, false, true);
-  });
   window.addEventListener('journal-date-select', event => {
-    if (document.body.dataset.scheduleMode === 'meeting') return;
     if (gridSelection === event.detail) show(true, true);
     else gridSelection = event.detail;
   });

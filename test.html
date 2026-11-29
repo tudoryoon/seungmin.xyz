@@ -21,7 +21,6 @@
   <link rel="stylesheet" href="workout.css?v=20260924-2">
   <link rel="stylesheet" href="notebook.css?v=20260924-3">
   <link rel="stylesheet" href="calendar-holidays.css?v=20260929-1">
-  <link rel="stylesheet" href="meeting-notes.css?v=1">
   <link rel="stylesheet" href="pwa.css?v=1">
   <link rel="stylesheet" href="policy.css?v=20260924-5">
   <script src="pwa.js?v=1" defer></script>
@@ -33,8 +32,7 @@
     <div class="import-bar" id="import-bar" hidden><span>이 브라우저에 남아 있는 기록</span><button id="import-local">내 계정으로 가져오기</button></div>
     <p id="message" role="status"></p>
     <section id="calendar" class="view">
-      <div class="section-head"><h1>일정관리</h1><div class="schedule-actions"><div class="schedule-views" role="group" aria-label="일정 보기"><button id="calendar-mode" type="button" aria-pressed="true" title="캘린더 보기"><i data-lucide="calendar-days"></i><span>캘린더</span></button><button id="notebook-mode" type="button" aria-pressed="false" title="노트 보기"><i data-lucide="notebook-pen"></i><span>노트</span></button><button id="meeting-mode" type="button" aria-pressed="false" aria-controls="meeting-content"><i data-lucide="lock-keyhole" aria-hidden="true"></i><span>(승)민</span></button></div><button class="primary" id="add-event"><i data-lucide="plus"></i><span>일정 추가</span></button></div></div>
-      <div id="schedule-standard">
+      <div class="section-head"><h1>일정관리</h1><div class="schedule-actions"><div class="schedule-views" role="group" aria-label="일정 보기"><button id="calendar-mode" type="button" aria-pressed="true" title="캘린더 보기"><i data-lucide="calendar-days"></i><span>캘린더</span></button><button id="notebook-mode" type="button" aria-pressed="false" title="노트 보기"><i data-lucide="notebook-pen"></i><span>노트</span></button></div><button class="primary" id="add-event"><i data-lucide="plus"></i><span>일정 추가</span></button></div></div>
       <div class="google-toolbar"><p id="google-sync-status" role="status"></p><a id="google-setup-link" href="#connections">Google Calendar 연결</a><label id="event-destination-field" hidden>새 일정<select id="event-destination" aria-label="새 일정 저장 위치"><option value="local">내 기록</option></select></label></div>
       <details id="google-visibility" class="google-visibility" open hidden><summary>표시할 캘린더</summary><div id="google-calendar-filters" class="google-calendars" aria-label="표시할 Google 캘린더"></div></details>
       <div id="calendar-workspace" class="calendar-workspace">
@@ -62,42 +60,6 @@
         </div>
         <p id="notebook-announcement" class="sr-only" role="status"></p>
         <audio id="notebook-audio" src="assets/audio/page-turn.wav" preload="none" hidden></audio>
-      </section>
-      </div>
-      <section id="meeting-content" class="meeting-notes" aria-labelledby="meeting-title" hidden>
-        <header class="meeting-header">
-          <h2 id="meeting-title">(승)민</h2>
-          <button id="meeting-lock" class="icon-button" type="button" aria-label="노트 잠그기" title="노트 잠그기" hidden><i data-lucide="lock-keyhole" aria-hidden="true"></i></button>
-        </header>
-        <form id="meeting-gate" hidden>
-          <label for="meeting-pin">노트 비밀번호</label>
-          <input id="meeting-pin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" required>
-          <button class="primary" type="submit">열기 <i data-lucide="arrow-right" aria-hidden="true"></i></button>
-        </form>
-        <div id="meeting-workspace" hidden>
-          <div class="meeting-toolbar">
-            <label>날짜 <input type="date" id="meeting-day" min="1900-01-01" max="2100-12-31"></label>
-            <div class="meeting-controls">
-              <button type="button" id="meeting-prev" class="icon-button" aria-label="이전 날짜" title="이전 날짜"><i data-lucide="chevron-left" aria-hidden="true"></i></button>
-              <button type="button" id="meeting-next" class="icon-button" aria-label="다음 날짜" title="다음 날짜"><i data-lucide="chevron-right" aria-hidden="true"></i></button>
-              <button type="button" id="meeting-today">오늘</button>
-            </div>
-            <label>지난 기록 <select id="meeting-history"><option value="">선택</option></select></label>
-          </div>
-          <form id="meeting-editor">
-            <div class="notebook-book" id="meeting-book">
-              <div class="notebook-binding" aria-hidden="true"></div>
-              <div class="notebook-leaf" aria-hidden="true"></div>
-              <label class="notebook-page notebook-agenda-page"><span>동선</span><textarea id="meeting-route" maxlength="4000" placeholder="만난 곳 → 식사 → 산책"></textarea></label>
-              <label class="notebook-page notebook-tasks-page"><span>메모</span><textarea id="meeting-memo" maxlength="4000"></textarea></label>
-            </div>
-            <div class="meeting-actions">
-              <button type="button" id="meeting-delete" class="icon-button" aria-label="기록 삭제" title="기록 삭제" hidden><i data-lucide="trash-2" aria-hidden="true"></i></button>
-              <button class="primary" type="submit"><i data-lucide="check" aria-hidden="true"></i>저장</button>
-            </div>
-          </form>
-        </div>
-        <div class="meeting-feedback"><p id="meeting-status" role="status"></p><button type="button" id="meeting-retry" hidden>다시 불러오기</button></div>
       </section>
     </section>
     <section id="workout" class="view" hidden>
@@ -197,8 +159,7 @@
   <script src="workout.js?v=20260924-2" defer></script>
   <script src="calendar-holidays.js?v=20260929-1" defer></script>
   <script src="journal.js?v=20260929-1" defer></script>
-  <script src="notebook.js?v=20261129-1" defer></script>
-  <script type="module" src="meeting-notes.js?v=2"></script>
+  <script src="notebook.js?v=20261129-2" defer></script>
   <script type="module" src="google-calendar.js?v=20260924-4"></script>
   <script type="module" src="library.js?v=20260924-2"></script>
   <script type="module" src="daily.js?v=20261019-1"></script>
