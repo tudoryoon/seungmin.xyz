@@ -59,7 +59,7 @@ $('motion').addEventListener('change', event => {
 });
 reducedQuery.addEventListener('change', () => { if (motionPreference === null) setMotion(!reducedQuery.matches); });
 // Rendering is optional: a failed GPU or module must never block account access.
-import('./portal.js?v=20260930-1').then(({ createPortal }) => {
+import('./portal.js?v=20261129-orbit').then(({ createPortal }) => {
   portal = createPortal($('portal'), motion);
   portal.setStage(document.body.classList.contains('entry-flow')?'entry':stage);
   portal.setEntryProgress(entrance.progress);
@@ -71,6 +71,7 @@ import('./portal.js?v=20260930-1').then(({ createPortal }) => {
 const entrance=createScrollEntry({
   section:$('entry'),button:$('enter'),isActive:()=>sessionReady && !recovery && publicStages.includes(stage) && stage!=='research',motion:()=>motion,
   render(progress){
+    document.getElementById('globe-drag').hidden=progress>.012;
     document.body.style.setProperty('--entry-progress',progress);
     for(const [key,value] of Object.entries(entryScene(progress)))document.body.style.setProperty('--'+key,value);
     document.body.style.setProperty('--hub-reveal',Math.max(0,Math.min(1,(progress-.955)/.045)));

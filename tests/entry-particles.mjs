@@ -40,15 +40,26 @@ assert.match(css,/height:620svh/);assert.equal(css.includes('entry-place'),false
 const globals=['innerWidth','innerHeight','document','Image'],originals=new Map(globals.map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
 try{
   for(const width of [390,1440]){
-    globalThis.innerWidth=width;globalThis.innerHeight=844;globalThis.document={body:{dataset:{}}};globalThis.Image=class{};
+    const listeners={},handle={clientWidth:300,style:{},addEventListener:(type,fn)=>listeners[type]=fn,setPointerCapture(){}};
+    globalThis.innerWidth=width;globalThis.innerHeight=844;globalThis.document={getElementById:()=>handle};globalThis.Image=class{};
     let scene,camera,ratio=2;
     const renderer={domElement:{clientWidth:width,clientHeight:844},getPixelRatio:()=>ratio,setRenderTarget(){},clear(){},render(s,c){scene=s;camera=c;}};
+    renderer.domElement.getBoundingClientRect=()=>({width,height:844,left:0,top:0});
     const entry=createEntryParticles(renderer,()=>{});entry.render(0,0,{x:0,y:0},true);
     const points=scene.children.filter(o=>o.isPoints),lines=scene.children.filter(o=>o.isLine);
     assert.equal(points.length,8);assert.equal(lines.length,9);
     const total=points.reduce((n,o)=>n+o.geometry.attributes.position.count,0);
     assert.ok(total<(width<760?54000:100000),'bounded mobile/desktop point budget');
     const positions=points.map(o=>o.geometry.attributes.position.array.slice());
+    const matrix=()=>points[0].material.uniforms.orbit.value.toArray(),front=matrix();
+    listeners.pointerdown({isPrimary:true,button:0,pointerId:1,clientX:0,clientY:0});
+    listeners.pointermove({pointerId:1,clientX:70,clientY:50});listeners.pointerup({pointerId:1});
+    entry.render(0,0,{},true);const rotated=matrix();assert.notDeepEqual(rotated,front);
+    for(const p of [.1,.2,0]){
+      entry.render(p,0,{},true);
+      if(p===.1){assert.notDeepEqual(matrix(),rotated);assert.notDeepEqual(matrix(),front);}
+      else assert.deepEqual(matrix(),p===0?rotated:front);
+    }
     for(const object of points)for(const attribute of Object.values(object.geometry.attributes))assert.ok(attribute.array.every(Number.isFinite));
     for(const p of [0,.25,.45,.65,.8,.9,.945,1,.5,0]){
       entry.render(p,10,{x:.3,y:-.3},true);

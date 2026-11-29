@@ -10,14 +10,16 @@ export function helixPoint(t,arm=0,strand=0){
 
 function material(ratio){
   return new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-    uniforms:{ratio:{value:ratio},time:{value:0},opacity:{value:1},altitude:{value:1},landing:{value:.022},curl:{value:0},flight:{value:0}},
+    uniforms:{orbit:{value:new THREE.Matrix3()},ratio:{value:ratio},time:{value:0},opacity:{value:1},altitude:{value:1},landing:{value:.022},curl:{value:0},flight:{value:0}},
     vertexShader:`attribute vec3 aColor;attribute vec3 aNormal;attribute float aSize;attribute float aPhase;attribute float aWeight;attribute vec3 aSpiral;
+      uniform mat3 orbit;
       uniform float ratio,time,opacity,altitude,landing,curl,flight;varying vec3 vColor;varying float vAlpha;
       void main(){
         // All levels stay on one sphere. Camera-relative scaling preserves precision near Seoul.
-        vec3 q=position/altitude;
+        vec3 facingNormal=orbit*aNormal;
+        vec3 q=(position+4.*(facingNormal-aNormal))/altitude;
         float horizon=4./(4.+altitude);
-        float facing=smoothstep(horizon-.015,horizon+.01,aNormal.z);
+        float facing=smoothstep(horizon-.015,horizon+.01,facingNormal.z);
         float coverage=1.-smoothstep(1.2,2.8,length(position.xy)/landing);
         float angle=curl*(6.2831853+min(length(q.xy),3.)*.7);
         q.xy=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*q.xy;
@@ -100,16 +102,46 @@ export function createEntryParticles(renderer,onReady){
     const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color:[0x8fb8b7,0xc8bda4,0xabbfd1][arm],transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));
     line.userData.strength=strand===0?.25:.07;scene.add(line);lines.push(line);
   }
+  const handle=document.getElementById('globe-drag');
+  const orientation=new THREE.Quaternion(),identity=new THREE.Quaternion(),display=new THREE.Quaternion();
+  const step=new THREE.Quaternion(),axis=new THREE.Vector3(),basis=new THREE.Matrix4();
+  let drag=null,animate=true;
+  handle?.addEventListener('pointerdown',event=>{
+    if(!event.isPrimary || event.button!==0 || drag)return;
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,r:Math.max(1,handle.clientWidth/2)};
+    handle.setPointerCapture(event.pointerId);
+  });
+  handle?.addEventListener('pointermove',event=>{
+    if(!drag || drag.id!==event.pointerId)return;
+    const dx=event.clientX-drag.x,dy=event.clientY-drag.y,length=Math.hypot(dx,dy);
+    drag.x=event.clientX;drag.y=event.clientY;
+    if(!length)return;
+    axis.set(dy/length,dx/length,0);
+    orientation.premultiply(step.setFromAxisAngle(axis,length/drag.r)).normalize();
+    if(!animate)onReady();
+  });
+  const release=event=>{if(drag?.id===event.pointerId)drag=null;};
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])handle?.addEventListener(type,release);
   function resize(){
     camera.aspect=(renderer.domElement.clientWidth||innerWidth)/Math.max(1,renderer.domElement.clientHeight||innerHeight);camera.updateProjectionMatrix();
+    if(handle){
+      const rect=renderer.domElement.getBoundingClientRect(),distance=4+geographicJourney(0,camera.aspect).altitude;
+      const diameter=rect.height*4/(Math.tan(camera.fov*Math.PI/360)*Math.sqrt(distance*distance-16));
+      Object.assign(handle.style,{left:rect.left+rect.width/2+'px',top:rect.top+rect.height/2+'px',width:diameter+'px',height:diameter+'px'});
+    }
     objects.forEach(object=>object.material.uniforms.ratio.value=renderer.getPixelRatio());
   }
   resize();
   return {ready:true,resize,render(progress,time,pointer,motion){
+    animate=motion;
+    if(progress>.02 && drag){const id=drag.id;drag=null;if(handle.hasPointerCapture(id))handle.releasePointerCapture(id);}
+    display.copy(orientation).slerp(identity,ease(progress,.012,.18));
+    basis.makeRotationFromQuaternion(display);
     const state=geographicJourney(progress,camera.aspect,motion),clock=motion?time:0;
     const levels=[state.earthOpacity,state.earthOpacity*.65,state.regionOpacity,state.koreaOpacity,state.koreaOpacity*.7,state.metroOpacity,state.localOpacity,state.riverOpacity*.85];
     for(let i=0;i<objects.length;i++){
       const object=objects[i],u=object.material.uniforms;
+      u.orbit.value.setFromMatrix4(basis);
       u.altitude.value=state.altitude;u.landing.value=state.landing;u.curl.value=state.curl;u.flight.value=state.flight;
       u.time.value=clock;u.opacity.value=levels[i]*state.endOpacity;object.visible=u.opacity.value>.001;
     }

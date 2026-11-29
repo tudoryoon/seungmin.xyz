@@ -53,6 +53,9 @@ body.entering .world canvas { opacity: 1; }
 body[data-stage=map] .world { visibility: hidden; }
 .entry-stage { display:block;min-height:0;height:620svh;padding:0; }
 .entry-copy { position:sticky;top:0;height:100svh;padding:0; }
+#globe-drag { display:none;position:fixed;transform:translate(-50%,-50%);clip-path:circle(50%);touch-action:none;user-select:none;cursor:grab; }
+body[data-stage=entry][data-entry-renderer=particles] #globe-drag:not([hidden]) { display:block; }
+#globe-drag:active { cursor:grabbing; }
 .entry-cue { position:absolute;bottom:max(22px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);opacity:calc(1 - var(--entry-progress,0)); }
 .scroll-enter { display:grid;place-items:center;width:48px;height:48px;min-height:48px;border:0;border-radius:0;background:none;color:#fff; }
 .scroll-enter svg { width:24px;height:32px;stroke-width:1.5;filter:drop-shadow(0 2px 3px #000a);animation:entry-arrow-down 1.8s cubic-bezier(.22,.61,.36,1) infinite; }
