@@ -1,6 +1,6 @@
 import { validProfile } from './profile.js?v=20260924-2';
 import { validAvatar } from './avatar.js?v=20260924-2';
-import { createDailyHistory } from './daily-history.js?v=20261019-1';
+import { createDailyHistory } from './daily-history.js?v=20261202-1';
 
 const client = window.realmClient;
 const panel = document.getElementById('daily-panel');
@@ -10,6 +10,10 @@ panel.innerHTML = `
   <progress id="daily-meter" max="1" value="0" aria-label="오늘 완료한 할 일"></progress>
   <div id="daily-groups">
     <h3 id="daily-remaining-title" class="daily-group-title">남은 할 일</h3>
+    <section id="daily-carried" class="daily-period" aria-labelledby="daily-carried-title" hidden>
+      <h4 id="daily-carried-title">이월된 할 일</h4>
+      <ul id="daily-carried-list" class="daily-list"></ul>
+    </section>
     <div id="daily-list">
       <section class="daily-period" aria-labelledby="daily-am-title"><h4 id="daily-am-title">오전</h4><ul id="daily-am-list" class="daily-list"></ul><p id="daily-am-empty" class="daily-empty"></p></section>
       <section class="daily-period" aria-labelledby="daily-pm-title"><h4 id="daily-pm-title">오후</h4><ul id="daily-pm-list" class="daily-list"></ul><p id="daily-pm-empty" class="daily-empty"></p></section>
@@ -36,6 +40,9 @@ const now = () => serverClock ? serverClock + Math.max(0,Date.now()-clockReadAt)
 const noon = () => Date.parse((state?.day || new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now())))+'T12:00:00+09:00');
 const currentPeriod = () => now() >= noon() ? 'pm' : 'am';
 const taskPeriod = task => !task.completed && currentPeriod()==='pm' ? 'pm' : task.period || 'am';
+const visibleTasks = () => [...(state?.carried_tasks || []), ...(state?.tasks || [])];
+const taskKey = task => task.day ? `${task.day}/${task.id}` : task.id;
+const taskCheckbox = key => [...panel.querySelectorAll('[data-task-check]')].find(node => node.dataset.taskCheck === key);
 function updatePeriod() {
   clearTimeout(noonTimer);noonTimer=0;
   if (!state) return;
@@ -48,7 +55,7 @@ function updatePeriod() {
     for(let node=panel;node;node=node.parentElement)scroll.push([node,node.scrollTop]);
     const focused=document.activeElement?.dataset.taskCheck;
     render();
-    if(focused)panel.querySelector(`[data-task-check="${focused}"]`)?.focus({preventScroll:true});
+    if(focused)taskCheckbox(focused)?.focus({preventScroll:true});
     scroll.forEach(([node,top])=>{node.scrollTop=top;});
   }
 }
@@ -87,7 +94,7 @@ function controls() {
   $('daily-retry').hidden = !failure;
 }
 function render() {
-  const tasks = state?.tasks || [], count = tasks.filter(task => task.completed).length;
+  const tasks = visibleTasks(), count = tasks.filter(task => task.completed).length;
   $('daily-date').textContent = state ? new Intl.DateTimeFormat('ko-KR', {timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'short'}).format(new Date(state.day + 'T00:00:00+09:00')) : '';
   $('daily-progress').textContent = `${count} / ${tasks.length}`;
   $('daily-meter').max = Math.max(1,tasks.length); $('daily-meter').value = count;
@@ -99,20 +106,30 @@ function render() {
   $('daily-completed').hidden = !count;
   $('daily-completed-title').textContent = `완료한 일 · ${count}개`;
   $('daily-view-actions').hidden = editing || !state;
-  $('daily-cancel').hidden = !state?.tasks.length;
+  $('daily-cancel').hidden = !tasks.length;
   $('daily-limit').textContent = `${draft.length} / 20`;
-  const remaining = {am:[],pm:[]}, completed = [];
+  const remaining = {am:[],pm:[]}, carried = [], completed = [];
   tasks.forEach(task => {
     const li = document.createElement('li'), label = document.createElement('label'), input = document.createElement('input'), text = document.createElement('span');
-    input.type = 'checkbox'; input.checked = task.completed; input.dataset.taskCheck = task.id;
+    input.type = 'checkbox'; input.checked = task.completed; input.dataset.taskCheck = taskKey(task);
     text.textContent = task.title; li.dataset.completed = String(task.completed);
     input.addEventListener('change', () => {
       li.dataset.completed = String(input.checked);
-      mutate('check', {p_task_id:task.id,p_completed:input.checked}, task.id);
+      const values = {p_task_id:task.id,p_completed:input.checked};
+      if (task.day) Object.assign(values, {p_task_day:task.day,p_updated_at:task.updated_at});
+      mutate('check', values, taskKey(task));
     });
     label.append(input,text); li.append(label);
     if (task.note) {
       const note = document.createElement('p'); note.className = 'daily-task-note'; note.textContent = task.note; li.append(note);
+    }
+    if (task.day) {
+      const origin = document.createElement('time'); origin.className = 'daily-period-badge';
+      origin.dateTime = task.day;
+      origin.textContent = `${task.day.replaceAll('-', '.')} 할 일`;
+      li.append(origin);
+      (task.completed ? completed : carried).push(li);
+      return;
     }
     const editNote = document.createElement('button'); editNote.type = 'button'; editNote.className = 'daily-note-button';
     editNote.dataset.taskNote = task.id; editNote.textContent = task.note ? '메모 수정' : '+ 메모 추가';
@@ -125,6 +142,9 @@ function render() {
     if(task.completed){const badge=document.createElement('small');badge.className='daily-period-badge';badge.textContent=period==='am'?'오전':'오후';li.append(badge);}
     li.append(editNote); (task.completed ? completed : remaining[period]).push(li);
   });
+  $('daily-carried').hidden = !carried.length;
+  $('daily-carried-title').textContent = `이월된 할 일 · ${carried.length}개`;
+  $('daily-carried-list').replaceChildren(...carried);
   for(const period of ['am','pm']) {
     $('daily-'+period+'-list').replaceChildren(...remaining[period]);
     $('daily-'+period+'-title').textContent=`${period==='am'?'오전':'오후'} · ${remaining[period].length}개`;
@@ -175,12 +195,17 @@ function accept(next) {
     || next.tasks.some(task => typeof task.id !== 'string' || typeof task.title !== 'string' || typeof task.completed !== 'boolean'
       || (task.note != null && typeof task.note !== 'string')
       || (task.period != null && !['am','pm'].includes(task.period)))) throw new Error('INVALID_STATE');
+  if (next.carried_tasks !== undefined && (!Array.isArray(next.carried_tasks) || next.carried_tasks.some(task =>
+    typeof task.id !== 'string' || typeof task.title !== 'string' || typeof task.completed !== 'boolean'
+    || !/^\d{4}-\d{2}-\d{2}$/.test(task.day) || task.day >= next.day
+    || !Number.isFinite(Date.parse(task.updated_at)) || typeof task.note !== 'string'))) throw new Error('INVALID_STATE');
+  const previousDay = state?.day;
   const increased = state && next.level > state.level;
   const previousLevel = state?.level;
   state = next; dirty = false; blocked = false; failure = '';
   serverClock=Date.parse(next.server_now);clockReadAt=Date.now();
   notice = increased ? `LV. ${state.level} · 레벨 +${next.level - previousLevel}` : '';
-  editing = !state.tasks.length;
+  editing = !visibleTasks().length;
   if (editing) startEdit(); else draft = [];
   deadline = performance.now() + Math.max(0, Date.parse(state.ends_at) - Date.parse(state.server_now));
   clearTimeout(timer); timer = setTimeout(() => refresh(), Math.max(1000,deadline-performance.now()+150));
@@ -188,6 +213,10 @@ function accept(next) {
   clearTimeout(noonTimer);noonTimer=0;
   if(noon()>now())noonTimer=setTimeout(updatePeriod,noon()-now()+20);
   panel.classList.toggle('daily-awarded', !!increased);
+  const calendar = window.journalCalendar;
+  if (previousDay && previousDay !== state.day && calendar?.range().selected === previousDay) {
+    calendar.selectDate(state.day);
+  }
   historyView.sync(true);
 }
 function evaluate() {
@@ -220,7 +249,9 @@ async function mutate(action, values = {}, focusId) {
   logoutSnapshot = [$('logout'),$('sign-out')].filter(Boolean).map(node => [node,node.disabled]);
   logoutSnapshot.forEach(([node]) => { node.disabled = true; });
   try {
-    const {data,error} = await client.rpc('daily_plan_update', {p_day:state.day,p_revision:state.revision,p_action:action,...values});
+    const {data,error} = values.p_task_day
+      ? await client.rpc('daily_check_carried_task', {p_day:state.day,...values})
+      : await client.rpc('daily_plan_update', {p_day:state.day,p_revision:state.revision,p_action:action,...values});
     if (token !== epoch) return;
     if (error) throw error;
     if (action === 'check') {
@@ -230,10 +261,11 @@ async function mutate(action, values = {}, focusId) {
       for (let node = panel; node; node = node.parentElement) scrollPositions.push([node,node.scrollLeft,node.scrollTop]);
       windowPosition = [window.scrollX,window.scrollY];
       if (values.p_completed) {
-        const visible = state.tasks.filter(task=>!task.completed).sort((a,b)=>taskPeriod(a).localeCompare(taskPeriod(b)));
-        const index = visible.findIndex(task => task.id === focusId);
+        const visible = visibleTasks().filter(task => !task.completed)
+          .sort((a,b) => (a.day ? '' : taskPeriod(a)).localeCompare(b.day ? '' : taskPeriod(b)));
+        const index = visible.findIndex(task => taskKey(task) === focusId);
         const ordered = [...visible.slice(index+1),...visible.slice(0,index)];
-        nextFocus = ordered.find(task => !task.completed)?.id || 'completed-summary';
+        nextFocus = ordered.length ? taskKey(ordered[0]) : 'completed-summary';
       }
     }
     accept(data);
@@ -248,7 +280,7 @@ async function mutate(action, values = {}, focusId) {
       busy = false; controls();
       if (eligible() && focusId) {
         const target = nextFocus === 'completed-summary' ? $('daily-completed-title')
-          : panel.querySelector(`[data-task-check="${nextFocus || focusId}"]`);
+          : taskCheckbox(nextFocus || focusId);
         target?.focus({preventScroll:true});
         for (const [node,left,top] of scrollPositions) { node.scrollLeft = left; node.scrollTop = top; }
         if (windowPosition) window.scrollTo({left:windowPosition[0],top:windowPosition[1],behavior:'instant'});

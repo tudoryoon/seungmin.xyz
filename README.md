@@ -74,7 +74,9 @@ The library supports add, search, type filtering, title/notes editing, file open
 
 ## Daily Plans And Levels
 
-For a new database, apply `supabase/daily.sql`, `supabase/daily-midnight.sql`, `supabase/daily-notes.sql`, then `supabase/daily-periods.sql` in the same Supabase project. Existing installations with optional notes need only `daily-periods.sql` before deploying the AM/PM UI. These migrations preserve existing permissions and records. Clients cannot write the tables directly; each RPC derives the account from `auth.uid()`.
+For a new database, apply `supabase/daily.sql`, `supabase/daily-midnight.sql`, `supabase/daily-notes.sql`, `supabase/daily-periods.sql`, then `supabase/daily-carryover.sql` in the same Supabase project. Existing installations with AM/PM tasks need only `daily-carryover.sql` for carryover. These migrations preserve existing permissions and records. Clients cannot write the tables directly; each RPC derives the account from `auth.uid()`.
+
+At midnight KST, unfinished tasks from earlier dates appear under **이월된 할 일** with their original dates and notes. Completing one updates its original record. It stays in today's completed group until midnight, so the check can be undone the same day. Carried tasks count toward the progress shown in today's list. The daily limit of 20 and the level reward still apply to the tasks originally planned for each date.
 
 Daily tasks have an AM/PM selector. From 12:00 KST, unfinished AM tasks appear under PM; AM completions remain in the completed group with an AM badge. The database derives this effective period even when no browser was open, and pins PM when completing or reopening a carried task. Reads do not change the plan revision, so a noon transition cannot invalidate an open draft. New tasks default to the current KST period; old clients preserve existing periods when omitting the field. The open page schedules its noon update from the server clock, preserving unsaved drafts and notes. Deploy the SQL first: the UI rejects an old backend rather than silently discarding period selections.
 

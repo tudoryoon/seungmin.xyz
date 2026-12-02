@@ -19,6 +19,12 @@ async function setup({page='test.html',view='calendar',saved=seed(),initial=owne
     if(fail)return {error:{message:'network failed'}};
     if(name==='daily_plan_state')return {data:clone(saved)};
     if(args.p_day!==saved.day)return {error:{message:'DAY_CHANGED'}};
+    if(name==='daily_check_carried_task') {
+      const task=saved.carried_tasks.find(t=>t.id===args.p_task_id&&t.day===args.p_task_day);
+      assert.equal(args.p_updated_at,task.updated_at);
+      task.completed=args.p_completed;
+      return {data:clone(saved)};
+    }
     if(args.p_revision!==saved.revision)return {error:{message:'PLAN_CHANGED'}};
     if(args.p_action==='save')saved.tasks=args.p_tasks.map(t=>({...t,completed:saved.tasks.some(old=>old.id===t.id&&old.title===t.title&&old.completed)}));
     if(args.p_action==='check')saved.tasks.find(t=>t.id===args.p_task_id).completed=args.p_completed;
@@ -206,5 +212,32 @@ app=await setup({saved:{...seed(),server_now:'2026-09-12T02:59:59.500Z',tasks:[{
 app=await setup({saved:{...seed(),period_policy:undefined}});try {
   await until(()=>app.$('daily-error').textContent.includes('오전·오후 저장 설정'));
   assert.equal(app.$('daily-save').disabled,true,'do not silently lose periods on an old backend');
+}finally{await app.w.happyDOM.close();}
+app=await setup({saved:{...seed(),tasks:[{id:'a',title:'오늘 할 일',completed:false}]}});try {
+  const {w,$,saved}=app;
+  await until(()=>$('daily-pm-list').children.length===1&&!$('daily-edit').disabled);
+  let selected=saved.day;
+  w.journalCalendar={range:()=>({selected}),selectDate:day=>{selected=day;}};
+  const previousDay=saved.day;
+  saved.day='2026-09-13';saved.server_now='2026-09-12T15:00:00Z';saved.ends_at='2026-09-13T15:00:00Z';
+  saved.carried_tasks=[{...saved.tasks[0],day:previousDay,note:'원래 메모',updated_at:'2026-09-12T14:00:00Z'}];
+  saved.tasks=[];
+  $('refresh-records').click();
+  await until(()=>$('daily-carried-list').children.length===1&&!$('daily-edit').disabled);
+  assert.equal(selected,saved.day,'an open note on today follows the KST date change');
+  assert.equal($('daily-carried-list').querySelector('time').dateTime,previousDay);
+  assert.equal($('daily-carried-list').querySelector('.daily-task-note').textContent,'원래 메모');
+  $('daily-carried-list').querySelector('input').click();
+  await until(()=>$('daily-completed-list').children.length===1&&!$('daily-edit').disabled);
+  assert.equal($('daily-carried').hidden,true);
+  $('daily-completed-list').querySelector('input').click();
+  await until(()=>$('daily-carried-list').children.length===1&&!$('daily-edit').disabled);
+  $('daily-edit').click();
+  assert.equal($('daily-inputs').querySelector('input').value,'','carryover does not consume a new task slot');
+  $('daily-cancel').click();
+  assert.equal($('daily-progress').textContent,'0 / 1');
+  app.account(null);
+  await until(()=>$('daily-panel').hidden);
+  assert.equal($('daily-carried-list').children.length,0);
 }finally{await app.w.happyDOM.close();}
 console.log('PASS: daily grouping, KST noon rollover, preserved drafts/notes, current-period defaults, backend guard, reversible checks and account isolation.');

@@ -9,10 +9,12 @@ export function createDailyHistory({panel, client, getUser, getState, isActive})
   const $ = id => document.getElementById(id);
   let rows = [], key = '', epoch = 0, loading = false, failure = false;
   const selection = () => window.journalCalendar?.range();
+  const completionDate = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'});
   const tasksForDate = day => {
     const current = getState();
     if (current?.day === day) return current.tasks;
     return rows.filter(row => row.day === day).map(row => ({id:row.id,title:row.title,note:row.note || '',completed:row.completed_at !== null,
+      completedDay:row.completed_at ? completionDate.format(new Date(row.completed_at)) : null,
       period:row.period==='pm'||!row.completed_at||Date.parse(row.completed_at)>=Date.parse(day+'T12:00:00+09:00')?'pm':'am'}));
   };
   function render() {
@@ -31,7 +33,9 @@ export function createDailyHistory({panel, client, getUser, getState, isActive})
       checkbox.type = 'checkbox'; checkbox.checked = task.completed; checkbox.disabled = true;
       title.textContent = task.title; item.dataset.completed = String(task.completed);
       label.append(checkbox,title); item.append(label);
-      const badge=document.createElement('small');badge.className='daily-period-badge';badge.textContent=task.period==='pm'?'오후':'오전';item.append(badge);
+      const badge = document.createElement('small'); badge.className = 'daily-period-badge';
+      badge.textContent = task.completedDay > selected ? `${task.completedDay.replaceAll('-', '.')} 완료` : task.period === 'pm' ? '오후' : '오전';
+      item.append(badge);
       if (task.note) {
         const note = document.createElement('p'); note.className = 'daily-task-note'; note.textContent = task.note; item.append(note);
       }

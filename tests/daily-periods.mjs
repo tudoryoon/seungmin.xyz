@@ -45,6 +45,43 @@ try {
   s=await update(s,'check',null,a,true);s=await update(s,'check',null,c,true);
   await clock('2026-10-19T15:00:00Z');s=await state();assert.equal(s.day,'2026-10-20');assert.equal(s.level,2);
   s=await update(s,'save',[{id:a,title:'다음날'}]);assert.equal(s.tasks[0].period,'am');
+  s=await update(s,'save',[{id:a,title:'이월 대상',note:'이전 메모'},{id:b,title:'먼저 완료'}]);
+  s=await update(s,'check',null,b,true);
+  await db.exec('reset role');await migrate('daily-carryover');
+  await clock('2026-10-20T14:59:59Z');
+  assert.deepEqual((await state()).carried_tasks,[]);
+  await clock('2026-10-20T15:00:00Z');
+  s=await state();
+  assert.deepEqual(s.tasks,[]);
+  assert.equal(s.carried_tasks.length,1);
+  assert.equal(s.carried_tasks[0].note,'이전 메모');
+  const carried=s.carried_tasks[0];
+  await clock('2026-10-22T15:00:00Z');
+  s=await update(await state(),'save',[{id:a,title:'오늘 새로 추가'}]);
+  assert.deepEqual(s.carried_tasks,[carried],'a skipped day and reusing an ID do not duplicate or hide the original task');
+  const checkCarried=async(day,task,done)=>(await db.query(
+    'select public.daily_check_carried_task($1::date,$2::date,$3::uuid,$4::boolean,$5::timestamptz) as data',
+    [day,task.day,task.id,done,task.updated_at])).rows[0].data;
+  await signIn(other);
+  assert.deepEqual((await state()).carried_tasks,[]);
+  await assert.rejects(checkCarried(s.day,carried,true),/PLAN_CHANGED/);
+  await signIn(owner);
+  await assert.rejects(checkCarried('2026-10-22',carried,true),/DAY_CHANGED/);
+  s=await checkCarried(s.day,carried,true);
+  assert.equal(s.carried_tasks[0].completed,true);
+  assert.equal(s.tasks[0].completed,false,'the new task with the same ID is untouched');
+  assert.equal(s.level,2,'late completion does not earn a reward for the original day');
+  await assert.rejects(checkCarried(s.day,carried,false),/PLAN_CHANGED/);
+  s=await checkCarried(s.day,s.carried_tasks[0],false);
+  assert.equal(s.carried_tasks[0].completed,false);
+  s=await checkCarried(s.day,s.carried_tasks[0],true);
+  const lateCompletion=s.carried_tasks[0];
+  assert.equal((await db.query('select count(*)::int as count from daily_tasks')).rows[0].count,6);
+  await clock('2026-10-23T15:00:00Z');
+  s=await state();
+  assert.deepEqual(s.carried_tasks.map(task=>task.title),['오늘 새로 추가']);
+  await assert.rejects(checkCarried(s.day,lateCompletion,false),/PLAN_CHANGED/);
   await db.exec('reset role;set role anon');await assert.rejects(state(),e=>e.code==='42501');
-  console.log('PASS: KST noon boundary, migration preservation, completion/undo/history, old clients, stale writes, validation, RLS and midnight rewards.');
+  await assert.rejects(checkCarried(s.day,lateCompletion,false),e=>e.code==='42501');
+  console.log('PASS: KST noon and midnight, carryover, completion/undo, old clients, stale writes, validation, RLS and rewards.');
 }finally{await db.close();}
