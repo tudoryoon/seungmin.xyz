@@ -1,3 +1,5 @@
+import {inspectFile} from './library-store.js?v=20260924-2';
+
 const $ = id => document.getElementById(`market-checklist${id ? '-' + id : ''}`);
 const panel = $('');
 const client = window.realmClient;
@@ -5,6 +7,9 @@ const drafts = new Map();
 let recovery = location.hash.includes('type=recovery') || new URLSearchParams(location.search).get('recovery') === '1';
 let userId, day, state, epoch = 0;
 let loading = false, writing = false, failure = '';
+let photoSource, photoUrl, photoPick = 0;
+const photoBucket = () => client.storage.from('market-checklist-images');
+const maxPhotoSize = 5 * 1024 * 1024;
 
 const editable = () => state && state.day === state.today;
 const draft = () => drafts.get(day);
@@ -17,7 +22,7 @@ function getDraft() {
 
 function clearCleanDraft() {
   const pending = draft();
-  if (pending && !pending.items && !pending.itemNotes.size && pending.comment === state.comment) drafts.delete(day);
+  if (pending && !pending.items && !pending.itemNotes.size && pending.photo === undefined && pending.comment === state.comment) drafts.delete(day);
 }
 
 function controls() {
@@ -29,8 +34,9 @@ function controls() {
   $('cancel').disabled = writing;
   $('add').disabled = !ready || pending?.items?.length >= 40;
   $('save').hidden = !editable();
-  $('save').disabled = !ready || !(editing || (pending && (pending.comment !== state.comment || pending.itemNotes.size)));
+  $('save').disabled = !ready || !(editing || (pending && (pending.comment !== state.comment || pending.itemNotes.size || pending.photo !== undefined)));
   $('note').disabled = !ready;
+  $('choose-photo').disabled = $('remove-photo').disabled = $('file').disabled = !ready;
   $('items').querySelectorAll('input,button,textarea').forEach(node => {
     node.disabled = !ready || (node.dataset.saveItemNote && !pending?.itemNotes.has(node.dataset.saveItemNote));
   });
@@ -38,6 +44,58 @@ function controls() {
   panel.setAttribute('aria-busy', String(loading || writing));
   $('status').textContent = loading ? '불러오는 중…' : writing ? '저장 중…' : failure
     || (state && !editable() && !state.revision ? '저장된 체크 기록이 없어요.' : '');
+}
+
+function renderPhoto() {
+  const pending = draft()?.photo;
+  const source = pending === null ? '' : pending?.file || state?.image_path || '';
+  $('photo-actions').hidden = !editable();
+  $('photo-help').hidden = !editable();
+  $('remove-photo').hidden = !source;
+  $('choose-photo').textContent = source ? '사진 바꾸기' : '사진 선택';
+  if (source === photoSource) return;
+
+  const image = $('image');
+  image.hidden = true;
+  image.removeAttribute('src');
+  if (photoUrl) URL.revokeObjectURL(photoUrl);
+  photoSource = source; photoUrl = null;
+  if (!source) return;
+
+  const show = blob => {
+    photoUrl = URL.createObjectURL(blob);
+    image.src = photoUrl; image.hidden = false;
+  };
+  if (typeof source !== 'string') { show(source); return; }
+
+  const token = epoch;
+  photoBucket().download(source).then(({data,error}) => {
+    if (token !== epoch || photoSource !== source) return;
+    if (error || !data) throw error || new Error('PHOTO_UNAVAILABLE');
+    show(data);
+  }).catch(() => {
+    if (token === epoch && photoSource === source) $('photo-status').textContent = '사진을 불러오지 못했어요. 다시 불러와 주세요.';
+  });
+}
+
+async function selectPhoto(file) {
+  if (!file || !canWrite()) return;
+  const token = epoch, pick = ++photoPick;
+  const current = () => token === epoch && pick === photoPick && canWrite();
+  $('photo-status').textContent = '';
+  if (!file.size || file.size > maxPhotoSize) {
+    $('photo-status').textContent = '사진은 5MB까지 첨부할 수 있어요.';
+    return;
+  }
+  try {
+    const info = await inspectFile(file.name ? file : new File([file], '붙여넣은 사진'));
+    if (info.kind !== 'image') throw new Error('NOT_AN_IMAGE');
+    if (!current()) return;
+    getDraft().photo = {file, mime:info.mime, extension:info.extension};
+    renderPhoto(); controls();
+  } catch {
+    if (current()) $('photo-status').textContent = 'JPG, PNG, WebP, GIF, AVIF 사진을 선택해 주세요.';
+  }
 }
 
 function renderItemNote(row, item) {
@@ -125,11 +183,12 @@ function render() {
     }
     return row;
   }));
-  $('comment').hidden = !state || (!editable() && !state.comment);
+  $('comment').hidden = !state || (!editable() && !state.comment && !state.image_path);
   $('note').hidden = !editable();
   $('note').value = editable() ? pending?.comment ?? state.comment : '';
   $('saved-note').hidden = !state || editable();
   $('saved-note').textContent = !editable() ? state?.comment || '' : '';
+  renderPhoto();
   controls();
 }
 
@@ -138,6 +197,7 @@ function errorMessage(error) {
   if (error?.message === 'DAY_CHANGED') return '날짜가 바뀌었어요. 오늘 노트를 다시 열어 주세요.';
   if (error?.message === 'INVALID_CHECKLIST') return '항목은 40개까지, 항목 이름은 120자까지 입력할 수 있어요.';
   if (error?.message === 'INVALID_ITEM_NOTE') return '항목별 코멘트는 600자까지 입력할 수 있어요.';
+  if (error?.message === 'INVALID_CHECKLIST_IMAGE') return '사진 첨부를 확인하지 못했어요. 다시 불러와 주세요.';
   return '체크 목록을 저장하거나 불러오지 못했어요.';
 }
 
@@ -149,6 +209,7 @@ async function sync(force = false) {
   if (!visible || !selected || writing || (day === selected && (!force || loading))) return;
   const token = ++epoch;
   day = selected; state = null; loading = true; failure = '';
+  $('photo-status').textContent = '';
   render();
   try {
     const {data,error} = await client.rpc('daily_market_checklist', {p_day:selected});
@@ -167,16 +228,37 @@ async function sync(force = false) {
 async function write(items, comment, {saveDraft = false, checkId, noteId} = {}) {
   if (!canWrite()) return;
   const token = epoch, savedDay = day;
+  const previousPath = state.image_path;
+  const pendingPhoto = saveDraft ? draft()?.photo : undefined;
+  const args = {p_day:savedDay,p_revision:state.revision,p_items:items,p_comment:comment};
   writing = true;
   controls();
   try {
-    const {data,error} = await client.rpc('daily_market_checklist', {
-      p_day:savedDay, p_revision:state.revision, p_items:items, p_comment:comment
-    });
+    if (pendingPhoto) {
+      $('photo-status').textContent = '';
+      if (!pendingPhoto.path) {
+        const path = `${userId}/${savedDay}/${crypto.randomUUID()}.${pendingPhoto.extension}`;
+        try {
+          const {error} = await photoBucket().upload(path, pendingPhoto.file, {contentType:pendingPhoto.mime, upsert:false});
+          if (error) throw error;
+          pendingPhoto.path = path;
+        } catch {
+          if (token === epoch) $('photo-status').textContent = '사진을 올리지 못했어요. 연결을 확인하고 저장을 다시 눌러 주세요.';
+          return;
+        }
+      }
+      if (token !== epoch) return;
+      args.p_image_path = pendingPhoto.path;
+    } else if (pendingPhoto === null) args.p_image_path = '';
+    const {data,error} = await client.rpc('daily_market_checklist', args);
     if (token !== epoch) return;
     if (error) throw error;
     if (data?.day !== savedDay || !Array.isArray(data.items)) throw new Error('INVALID_STATE');
+    if (args.p_image_path !== undefined && data.image_path !== (args.p_image_path || null)) throw new Error('INVALID_CHECKLIST_IMAGE');
     state = data;
+    if (previousPath && previousPath !== data.image_path && args.p_image_path !== undefined) {
+      photoBucket().remove([previousPath]).catch(() => {});
+    }
     if (saveDraft) drafts.delete(day);
     else if (draft()) {
       draft().revision = data.revision;
@@ -222,6 +304,25 @@ $('note').addEventListener('input', () => {
   clearCleanDraft();
   controls();
 });
+$('note').addEventListener('paste', event => {
+  const file = Array.from(event.clipboardData?.files || []).find(file => file.type.startsWith('image/'))
+    || Array.from(event.clipboardData?.items || []).find(item => item.type.startsWith('image/'))?.getAsFile();
+  if (!file) return;
+  event.preventDefault();
+  selectPhoto(file);
+});
+$('choose-photo').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', event => {
+  selectPhoto(event.target.files[0]);
+  event.target.value = '';
+});
+$('remove-photo').addEventListener('click', () => {
+  photoPick++;
+  const pending = getDraft();
+  pending.photo = state.image_path ? null : undefined;
+  $('photo-status').textContent = '';
+  clearCleanDraft(); renderPhoto(); controls();
+});
 $('save').addEventListener('click', () => {
   const pending = draft();
   const items = (pending.items || state.items).map(item => ({...item, title:item.title.trim(),
@@ -252,6 +353,7 @@ function account(nextId) {
   if (nextId !== userId) {
     userId = nextId; epoch++; drafts.clear();
     day = state = null; loading = writing = false; failure = '';
+    $('photo-status').textContent = '';
     render();
   }
   setTimeout(() => sync(), 0);

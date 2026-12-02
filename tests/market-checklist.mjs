@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {inspectFile} from '../library-store.js';
 
 const {PGlite} = await import(process.env.PGLITE_MODULE || '@electric-sql/pglite');
 const db = new PGlite();
@@ -8,10 +9,11 @@ const other = '00000000-0000-4000-8000-000000000002';
 const firstDay = '2026-12-02', nextDay = '2026-12-03';
 const account = id => db.exec(`reset role; set role authenticated; set request.jwt.claim.sub='${id}'`);
 const read = async day => (await db.query('select public.daily_market_checklist($1) as result',[day])).rows[0].result;
-const save = async (day, revision, items, comment) => (await db.query(
-  'select public.daily_market_checklist($1,$2,$3::jsonb,$4) as result',
-  [day, revision, JSON.stringify(items), comment]
+const save = async (day, revision, items, comment, imagePath = null) => (await db.query(
+  'select public.daily_market_checklist($1,$2,$3::jsonb,$4,$5) as result',
+  [day, revision, JSON.stringify(items), comment, imagePath]
 )).rows[0].result;
+const photoPath = `${owner}/${firstDay}/20000000-0000-4000-8000-000000000001.png`;
 
 try {
   await db.exec(`create role anon; create role authenticated; create schema auth;
@@ -19,10 +21,19 @@ try {
     create function auth.uid() returns uuid language sql stable as
       $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
     insert into auth.users values ('${owner}'), ('${other}');
+    create schema storage;
+    create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    create table storage.objects(bucket_id text,name text,primary key(bucket_id,name));
+    alter table storage.objects enable row level security;
+    grant usage on schema storage to authenticated;
+    grant select,insert,delete on storage.objects to authenticated;
+    create function storage.foldername(text) returns text[] language sql immutable as $$select string_to_array($1,'/')$$;
     create schema test; create table test.clock(value timestamptz);
     insert into test.clock values ('2026-12-02T14:59:59Z');
-    create function test.now() returns timestamptz language sql as $$select value from test.clock$$;`);
-  const sql = (await readFile(new URL('../supabase/daily-market-checklist.sql', import.meta.url),'utf8')).replaceAll('clock_timestamp()', 'test.now()');
+    create function test.now() returns timestamptz language sql as $$select value from test.clock$$;
+    grant usage on schema test to authenticated;
+    grant select on test.clock to authenticated;`);
+  const sql = (await readFile(new URL('../supabase/daily-market-checklist.sql', import.meta.url),'utf8')).replace(/\b(?:clock_timestamp|now)\(\)/g, 'test.now()');
   await db.exec(sql);
   await account(owner);
   const initial = await read(firstDay);
@@ -37,26 +48,36 @@ try {
   const edited = [{...initial.items[0], checked:true, note:'항목별 코멘트'}, ...initial.items.slice(2), {
     id:'10000000-0000-4000-8000-000000000001', title:'  추가 항목  ', checked:false
   }];
-  const snapshot = await save(firstDay,0,edited,'오늘 코멘트');
+  await assert.rejects(save(firstDay,0,edited,'오늘 코멘트',photoPath),/INVALID_CHECKLIST_IMAGE/);
+  await db.query("insert into storage.objects values ('market-checklist-images',$1)",[photoPath]);
+  const snapshot = await save(firstDay,0,edited,'오늘 코멘트',photoPath);
+  assert.equal(snapshot.image_path,photoPath);
   assert.equal(snapshot.items.at(-1).title,'추가 항목');
   assert.deepEqual(await read(firstDay),snapshot);
   const oldClientItems = snapshot.items.map(({id,title,checked}) => ({id,title,checked}));
   const oldClientSave = await save(firstDay,snapshot.revision,oldClientItems,snapshot.comment);
   assert.equal(oldClientSave.items[0].note,'항목별 코멘트','an older client omitting notes does not erase them');
+  assert.equal(oldClientSave.image_path,photoPath,'an older client omitting attachments preserves them');
   await assert.rejects(save(firstDay,0,initial.items,''),/CHECKLIST_CHANGED/);
   await assert.rejects(db.query('select * from public.daily_market_checklists'), error => error.code === '42501');
   await account(other);
   assert.deepEqual(await read(firstDay),initial,'another account starts with the default template');
+  assert.equal((await db.query('select name from storage.objects')).rows.length,0);
+  await assert.rejects(save(firstDay,0,initial.items,'',photoPath),/INVALID_CHECKLIST_IMAGE/);
+  await assert.rejects(db.query("insert into storage.objects values ('market-checklist-images',$1)",[`${owner}/${firstDay}/30000000-0000-4000-8000-000000000001.png`]), error => error.code === '42501');
   await db.exec("reset role; update test.clock set value='2026-12-02T15:00:00Z'");
   await account(owner);
   const rollover = await read(nextDay);
   assert.equal(rollover.today,nextDay);
   assert.deepEqual(rollover.items,snapshot.items.map(item => ({...item, checked:false, note:''})));
   assert.equal(rollover.comment,'');
+  assert.equal(rollover.image_path,null);
   const yesterday = await read(firstDay);
   assert.equal(yesterday.comment,'오늘 코멘트');
   assert.equal(yesterday.items[0].checked,true);
   assert.equal(yesterday.items[0].note,'항목별 코멘트');
+  assert.equal(yesterday.image_path,photoPath);
+  assert.equal((await db.query('delete from storage.objects where name=$1 returning name',[photoPath])).rows.length,0,'historical photos cannot be removed by a storage request');
   await assert.rejects(save(firstDay,1,[],''),/DAY_CHANGED/);
   await save(nextDay,0,[],'빈 목록');
   await db.exec("reset role; update test.clock set value='2026-12-05T00:00:00Z'");
@@ -77,18 +98,36 @@ try {
       assert.ok(predicate(), 'the checklist view settles');
     };
     window.journalCalendar = {range:() => ({selected})};
+    const uploaded = new Map();
+    window.inspectFile = inspectFile;
     window.realmClient = {
       auth:{getSession:async() => ({data:{session:{user:{id:other}}}}),onAuthStateChange:callback => { authChanged = callback; }},
       rpc: async (name, args) => {
         assert.equal(name,'daily_market_checklist');
         try {
-          return {data:args.p_revision === undefined ? await read(args.p_day) : await save(args.p_day,args.p_revision,args.p_items,args.p_comment)};
+          return {data:args.p_revision === undefined ? await read(args.p_day) : await save(args.p_day,args.p_revision,args.p_items,args.p_comment,args.p_image_path)};
         } catch (error) { return {error}; }
-      }
+      },
+      storage:{from:() => ({
+        upload:async(path,file) => {
+          await db.query("insert into storage.objects values ('market-checklist-images',$1)",[path]);
+          uploaded.set(path,file);
+          return {data:{path}};
+        },
+        download:async path => ({data:uploaded.get(path)}),
+        remove:async paths => {
+          for (const path of paths) {
+            await db.query('delete from storage.objects where name=$1',[path]);
+            uploaded.delete(path);
+          }
+          return {data:[]};
+        }
+      })}
     };
     window.document.body.classList.remove('session-checking');
     window.document.body.dataset.view = 'calendar';
-    window.eval(await readFile(new URL('../market-checklist.js', import.meta.url),'utf8'));
+    const script = await readFile(new URL('../market-checklist.js', import.meta.url),'utf8');
+    window.eval(script.replace(/^import[^\n]*\n/, 'const inspectFile = window.inspectFile;\n'));
     assert.equal($('market-checklist').hidden,true);
     $('schedule-notebook').hidden = false;
     window.document.body.dataset.scheduleMode = 'notebook';
@@ -111,6 +150,13 @@ try {
     $('market-checklist-items').querySelector('input').click();
     await until(() => $('market-checklist-count').textContent === '0 / 8');
     assert.equal((await read(selected)).items[1].note,'이평 추이 메모','a later check preserves the saved item note');
+    const png = new window.File([new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aW5oAAAAASUVORK5CYII=','base64'))], 'clipboard.png', {type:'image/png'});
+    const paste = new window.Event('paste',{cancelable:true});
+    Object.defineProperty(paste,'clipboardData',{value:{files:[png]}});
+    $('market-checklist-note').dispatchEvent(paste);
+    await until(() => !$('market-checklist-image').hidden);
+    assert.equal(paste.defaultPrevented,true);
+    assert.equal(uploaded.size,0,'paste previews without uploading until saving');
     $('market-checklist-edit').click();
     $('market-checklist-items').querySelector('button').click();
     $('market-checklist-add').click();
@@ -120,17 +166,21 @@ try {
     $('market-checklist-save').click();
     await until(() => $('market-checklist-items').lastElementChild.querySelector('label span')?.textContent === '변동성');
     assert.equal((await read(selected)).comment,'관찰 메모');
+    const storedPath = (await read(selected)).image_path;
+    assert.ok(uploaded.has(storedPath),'the note and attachment are saved together');
     await db.exec("reset role; update test.clock set value='2026-12-06T00:00:00Z'");
     await account(other);
     $('refresh-records').click();
     await until(() => !$('market-checklist-saved-note').hidden);
     assert.equal($('market-checklist-saved-note').textContent,'관찰 메모');
+    await until(() => !$('market-checklist-image').hidden);
     assert.equal($('market-checklist-items').querySelector('input').disabled,true);
     assert.equal($('market-checklist-items').querySelector('.market-checklist-item-note').textContent,'이평 추이 메모');
     selected = '2026-12-06';
     window.dispatchEvent(new window.Event('journal-calendar-range'));
     await until(() => $('market-checklist-count').textContent === '0 / 8' && !$('market-checklist-note').disabled);
     assert.equal($('market-checklist-note').value,'');
+    assert.equal($('market-checklist-image').hidden,true);
     assert.ok([...$('market-checklist-items').querySelectorAll('[data-edit-item-note]')].every(button => button.textContent === '+ 코멘트'));
     authChanged('SIGNED_OUT', null);
     await until(() => $('market-checklist').hidden);

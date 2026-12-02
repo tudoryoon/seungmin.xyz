@@ -12,8 +12,31 @@ create table if not exists public.daily_market_checklists (
 alter table public.daily_market_checklists enable row level security;
 revoke all on public.daily_market_checklists from public, anon, authenticated;
 
+alter table public.daily_market_checklists add column if not exists image_path text;
+
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values ('market-checklist-images','market-checklist-images',false,5242880,
+  array['image/jpeg','image/png','image/webp','image/gif','image/avif'])
+on conflict (id) do update set public=false, file_size_limit=excluded.file_size_limit,
+  allowed_mime_types=excluded.allowed_mime_types;
+
+drop policy if exists market_checklist_images_read on storage.objects;
+create policy market_checklist_images_read on storage.objects for select to authenticated
+  using (bucket_id='market-checklist-images' and (storage.foldername(name))[1]=(select auth.uid())::text);
+drop policy if exists market_checklist_images_insert on storage.objects;
+create policy market_checklist_images_insert on storage.objects for insert to authenticated
+  with check (bucket_id='market-checklist-images' and name ~ ('^' || (select auth.uid())::text || '/' ||
+    ((now() at time zone 'Asia/Seoul')::date)::text || '/[a-f0-9-]{36}\.(jpg|png|webp|gif|avif)$'));
+drop policy if exists market_checklist_images_delete on storage.objects;
+create policy market_checklist_images_delete on storage.objects for delete to authenticated
+  using (bucket_id='market-checklist-images' and (storage.foldername(name))[1]=(select auth.uid())::text
+    and (storage.foldername(name))[2]=((now() at time zone 'Asia/Seoul')::date)::text);
+
+-- Keep the RPC name and allow existing callers to omit the new optional input.
+drop function if exists public.daily_market_checklist(date,bigint,jsonb,text);
 create or replace function public.daily_market_checklist(
-  p_day date, p_revision bigint default null, p_items jsonb default null, p_comment text default null
+  p_day date, p_revision bigint default null, p_items jsonb default null, p_comment text default null,
+  p_image_path text default null
 ) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -40,6 +63,12 @@ begin
         where user_id=v_user and day=p_day and revision=p_revision;
       if not found then raise exception 'CHECKLIST_CHANGED'; end if;
     end if;
+    if p_image_path is not null and p_image_path <> '' then
+      if p_image_path !~ ('^' || v_user::text || '/' || p_day::text || '/[a-f0-9-]{36}\.(jpg|png|webp|gif|avif)$') or
+        not exists (select 1 from storage.objects where bucket_id='market-checklist-images' and name=p_image_path) then
+        raise exception 'INVALID_CHECKLIST_IMAGE';
+      end if;
+    end if;
 
     for v_item in select value from jsonb_array_elements(p_items) loop
       if jsonb_typeof(v_item) <> 'object' or jsonb_typeof(v_item->'id') is distinct from 'string'
@@ -65,16 +94,17 @@ begin
     end loop;
 
     if p_revision = 0 then
-      insert into public.daily_market_checklists(user_id,day,revision,items,comment)
-        values (v_user,p_day,1,v_items,p_comment) on conflict do nothing returning * into v_row;
+      insert into public.daily_market_checklists(user_id,day,revision,items,comment,image_path)
+        values (v_user,p_day,1,v_items,p_comment,nullif(p_image_path,'')) on conflict do nothing returning * into v_row;
     else
-      update public.daily_market_checklists set revision=revision+1,items=v_items,comment=p_comment
+      update public.daily_market_checklists set revision=revision+1,items=v_items,comment=p_comment,
+        image_path=case when p_image_path is null then image_path else nullif(p_image_path,'') end
         where user_id=v_user and day=p_day and revision=p_revision returning * into v_row;
     end if;
     if not found then raise exception 'CHECKLIST_CHANGED'; end if;
     if p_day <> (clock_timestamp() at time zone 'Asia/Seoul')::date then raise exception 'DAY_CHANGED'; end if;
   else
-    if p_items is not null or p_comment is not null then raise exception 'INVALID_CHECKLIST'; end if;
+    if p_items is not null or p_comment is not null or p_image_path is not null then raise exception 'INVALID_CHECKLIST'; end if;
     select * into v_row from public.daily_market_checklists where user_id=v_user and day=p_day;
     if not found and p_day = v_today then
       select items into v_items from public.daily_market_checklists
@@ -95,11 +125,11 @@ begin
   end if;
 
   return jsonb_build_object('day',p_day,'today',v_today,'revision',coalesce(v_row.revision,0),
-    'items',coalesce(v_row.items,v_items),'comment',coalesce(v_row.comment,''));
+    'items',coalesce(v_row.items,v_items),'comment',coalesce(v_row.comment,''),'image_path',v_row.image_path);
 end;
 $$;
 
-revoke all on function public.daily_market_checklist(date,bigint,jsonb,text) from public, anon;
-grant execute on function public.daily_market_checklist(date,bigint,jsonb,text) to authenticated;
+revoke all on function public.daily_market_checklist(date,bigint,jsonb,text,text) from public, anon;
+grant execute on function public.daily_market_checklist(date,bigint,jsonb,text,text) to authenticated;
 notify pgrst, 'reload schema';
 commit;

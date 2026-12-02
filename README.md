@@ -74,7 +74,7 @@ The library supports add, search, type filtering, title/notes editing, file open
 
 ## Daily Plans And Levels
 
-Apply `supabase/daily-market-checklist.sql` to enable the separate market checklist shown in the notebook, and rerun it on an existing installation to enable per-item comments. Saving item edits changes the list for today and future days. The newest saved list supplies the next KST day's items with unchecked boxes and empty comments. Prior dates show their saved checklists and comments. The checklist has its own storage and does not participate in daily task carryover or level rewards.
+Apply `supabase/daily-market-checklist.sql` to enable the separate market checklist shown in the notebook, and rerun it on an existing installation to enable photo attachments. Saving item edits changes the list for today and future days. The newest saved list supplies the next KST day's items with unchecked boxes and empty comments. Prior dates show their saved checklists, comments, and attached photos. The overall comment accepts one pasted or selected image up to 5 MB, stored in a private, owner-scoped bucket. The checklist does not participate in daily task carryover or level rewards.
 
 For a new database, apply `supabase/daily.sql`, `supabase/daily-midnight.sql`, `supabase/daily-notes.sql`, `supabase/daily-periods.sql`, then `supabase/daily-carryover.sql` in the same Supabase project. Existing installations with AM/PM tasks need only `daily-carryover.sql` for carryover. These migrations preserve existing permissions and records. Clients cannot write the tables directly; each RPC derives the account from `auth.uid()`.
 
