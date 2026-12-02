@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="google-calendar.css?v=20260924-2">
   <link rel="stylesheet" href="workout.css?v=20260924-2">
   <link rel="stylesheet" href="notebook.css?v=20260924-3">
+  <link rel="stylesheet" href="market-checklist.css?v=20261202-1">
   <link rel="stylesheet" href="calendar-holidays.css?v=20260929-1">
   <link rel="stylesheet" href="pwa.css?v=1">
   <link rel="stylesheet" href="policy.css?v=20260924-5">
@@ -47,6 +48,27 @@
       <aside id="daily-panel" class="daily-panel" aria-labelledby="daily-title" hidden></aside>
       </div>
       <section id="schedule-notebook" class="schedule-notebook" aria-label="일정 노트" hidden>
+        <aside id="market-checklist" aria-labelledby="market-checklist-title" hidden>
+          <div class="market-checklist-heading">
+            <h2 id="market-checklist-title">Daily 체크 목록</h2>
+            <span id="market-checklist-count"></span>
+          </div>
+          <ul id="market-checklist-items"></ul>
+          <div class="market-checklist-actions" id="market-checklist-edit-actions" hidden>
+            <button id="market-checklist-edit" type="button">항목 편집</button>
+            <button id="market-checklist-add" type="button" hidden>+ 항목 추가</button>
+            <button id="market-checklist-cancel" type="button" hidden>취소</button>
+          </div>
+          <div id="market-checklist-comment" hidden>
+            <label for="market-checklist-note">코멘트</label>
+            <textarea id="market-checklist-note" rows="3" maxlength="4000" placeholder="오늘 확인한 내용을 남겨 보세요"></textarea>
+            <p id="market-checklist-saved-note" hidden></p>
+          </div>
+          <button id="market-checklist-save" type="button" hidden>저장</button>
+          <p id="market-checklist-status" role="status"></p>
+          <button id="market-checklist-retry" type="button" hidden>다시 불러오기</button>
+        </aside>
+        <div class="notebook-main">
         <div class="notebook-toolbar">
           <div class="notebook-date-heading"><span id="notebook-day" aria-hidden="true"></span><div><h2 id="notebook-date" tabindex="-1"></h2><input id="notebook-date-picker" type="date" aria-label="노트 날짜 선택" min="1900-01-01" max="2100-12-31"></div></div>
           <div class="notebook-controls"><button id="notebook-calendar" class="notebook-icon" type="button" aria-label="캘린더로 돌아가기" title="캘린더로 돌아가기"><i data-lucide="calendar-days"></i></button><button id="notebook-sound" class="notebook-icon" type="button" aria-label="종이 넘김 소리" title="종이 넘김 소리" aria-pressed="true"><i data-lucide="volume-2"></i></button><button id="notebook-today" type="button">오늘</button><button id="notebook-previous" class="notebook-icon" type="button" aria-label="이전 날짜" title="이전 날짜"><i data-lucide="chevron-left"></i></button><button id="notebook-next" class="notebook-icon" type="button" aria-label="다음 날짜" title="다음 날짜"><i data-lucide="chevron-right"></i></button></div>
@@ -60,6 +82,7 @@
         </div>
         <p id="notebook-announcement" class="sr-only" role="status"></p>
         <audio id="notebook-audio" src="assets/audio/page-turn.wav" preload="none" hidden></audio>
+        </div>
       </section>
     </section>
     <section id="workout" class="view" hidden>
@@ -163,5 +186,6 @@
   <script type="module" src="google-calendar.js?v=20260924-4"></script>
   <script type="module" src="library.js?v=20260924-2"></script>
   <script type="module" src="daily.js?v=20261202-2"></script>
+  <script type="module" src="market-checklist.js?v=20261202-1"></script>
 </body>
 </html>

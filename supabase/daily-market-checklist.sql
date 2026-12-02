@@ -1,0 +1,90 @@
+begin;
+
+create table if not exists public.daily_market_checklists (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day date not null,
+  revision bigint not null check (revision > 0),
+  items jsonb not null check (jsonb_typeof(items) = 'array' and jsonb_array_length(items) <= 40),
+  comment text not null check (char_length(comment) <= 4000),
+  primary key (user_id, day)
+);
+
+alter table public.daily_market_checklists enable row level security;
+revoke all on public.daily_market_checklists from public, anon, authenticated;
+
+create or replace function public.daily_market_checklist(
+  p_day date, p_revision bigint default null, p_items jsonb default null, p_comment text default null
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_user uuid := auth.uid();
+  v_today date := (clock_timestamp() at time zone 'Asia/Seoul')::date;
+  v_row public.daily_market_checklists;
+  v_item jsonb;
+  v_items jsonb := '[]'::jsonb;
+  v_ids text[] := '{}';
+begin
+  if v_user is null then raise exception 'AUTH_REQUIRED'; end if;
+  if p_day is null then raise exception 'DAY_REQUIRED'; end if;
+
+  if p_revision is not null then
+    if p_day <> v_today then raise exception 'DAY_CHANGED'; end if;
+    if p_revision < 0 or p_items is null or jsonb_typeof(p_items) <> 'array' or p_comment is null
+      or char_length(p_comment) > 4000 or octet_length(p_items::text) > 65536 then
+      raise exception 'INVALID_CHECKLIST';
+    end if;
+    if jsonb_array_length(p_items) > 40 then raise exception 'INVALID_CHECKLIST'; end if;
+
+    for v_item in select value from jsonb_array_elements(p_items) loop
+      if jsonb_typeof(v_item) <> 'object' or jsonb_typeof(v_item->'id') is distinct from 'string'
+        or v_item->>'id' !~ '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
+        or v_item->>'id' = any(v_ids) or jsonb_typeof(v_item->'title') is distinct from 'string'
+        or char_length(btrim(v_item->>'title')) not between 1 and 120
+        or jsonb_typeof(v_item->'checked') is distinct from 'boolean' then
+        raise exception 'INVALID_CHECKLIST';
+      end if;
+      v_ids := array_append(v_ids, v_item->>'id');
+      v_items := v_items || jsonb_build_array(jsonb_build_object(
+        'id',v_item->>'id','title',btrim(v_item->>'title'),'checked',v_item->'checked'
+      ));
+    end loop;
+
+    if p_revision = 0 then
+      insert into public.daily_market_checklists(user_id,day,revision,items,comment)
+        values (v_user,p_day,1,v_items,p_comment) on conflict do nothing returning * into v_row;
+    else
+      update public.daily_market_checklists set revision=revision+1,items=v_items,comment=p_comment
+        where user_id=v_user and day=p_day and revision=p_revision returning * into v_row;
+    end if;
+    if not found then raise exception 'CHECKLIST_CHANGED'; end if;
+    if p_day <> (clock_timestamp() at time zone 'Asia/Seoul')::date then raise exception 'DAY_CHANGED'; end if;
+  else
+    if p_items is not null or p_comment is not null then raise exception 'INVALID_CHECKLIST'; end if;
+    select * into v_row from public.daily_market_checklists where user_id=v_user and day=p_day;
+    if not found and p_day = v_today then
+      select items into v_items from public.daily_market_checklists
+        where user_id=v_user and day<p_day order by day desc limit 1;
+      if found then
+        select coalesce(jsonb_agg(item || '{"checked":false}'::jsonb order by position), '[]'::jsonb) into v_items
+          from jsonb_array_elements(v_items) with ordinality as previous(item,position);
+      else
+        select jsonb_agg(jsonb_build_object(
+          'id','00000000-0000-4000-8000-' || lpad(position::text,12,'0'),'title',title,'checked',false
+        ) order by position) into v_items
+        from unnest(array[
+          '시장 Breadth','지수 이평 추이','물가 및 금리','네오클라우드 CDS, HY스프레드',
+          '프론티어AI ARR','유동성 (바젤III)','속도조절 리스크','DRAM Spot 현물가'
+        ]) with ordinality as defaults(title,position);
+      end if;
+    end if;
+  end if;
+
+  return jsonb_build_object('day',p_day,'today',v_today,'revision',coalesce(v_row.revision,0),
+    'items',coalesce(v_row.items,v_items),'comment',coalesce(v_row.comment,''));
+end;
+$$;
+
+revoke all on function public.daily_market_checklist(date,bigint,jsonb,text) from public, anon;
+grant execute on function public.daily_market_checklist(date,bigint,jsonb,text) to authenticated;
+notify pgrst, 'reload schema';
+commit;

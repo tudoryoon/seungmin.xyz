@@ -74,6 +74,8 @@ The library supports add, search, type filtering, title/notes editing, file open
 
 ## Daily Plans And Levels
 
+Apply `supabase/daily-market-checklist.sql` to enable the separate market checklist shown in the notebook. Saving item edits changes the list for today and future days. The newest saved list supplies the next KST day's items with unchecked boxes and an empty comment. Prior dates show their saved checklists and comments. The checklist has its own storage and does not participate in daily task carryover or level rewards.
+
 For a new database, apply `supabase/daily.sql`, `supabase/daily-midnight.sql`, `supabase/daily-notes.sql`, `supabase/daily-periods.sql`, then `supabase/daily-carryover.sql` in the same Supabase project. Existing installations with AM/PM tasks need only `daily-carryover.sql` for carryover. These migrations preserve existing permissions and records. Clients cannot write the tables directly; each RPC derives the account from `auth.uid()`.
 
 At midnight KST, unfinished tasks from earlier dates appear under **이월된 할 일** with their original dates and notes. Completing one updates its original record. It stays in today's completed group until midnight, so the check can be undone the same day. Carried tasks count toward the progress shown in today's list. The daily limit of 20 and the level reward still apply to the tasks originally planned for each date.
