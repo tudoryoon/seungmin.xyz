@@ -23,6 +23,7 @@ declare
   v_item jsonb;
   v_items jsonb := '[]'::jsonb;
   v_ids text[] := '{}';
+  v_note text;
 begin
   if v_user is null then raise exception 'AUTH_REQUIRED'; end if;
   if p_day is null then raise exception 'DAY_REQUIRED'; end if;
@@ -30,10 +31,15 @@ begin
   if p_revision is not null then
     if p_day <> v_today then raise exception 'DAY_CHANGED'; end if;
     if p_revision < 0 or p_items is null or jsonb_typeof(p_items) <> 'array' or p_comment is null
-      or char_length(p_comment) > 4000 or octet_length(p_items::text) > 65536 then
+      or char_length(p_comment) > 4000 or octet_length(p_items::text) > 200000 then
       raise exception 'INVALID_CHECKLIST';
     end if;
     if jsonb_array_length(p_items) > 40 then raise exception 'INVALID_CHECKLIST'; end if;
+    if p_revision > 0 then
+      select * into v_row from public.daily_market_checklists
+        where user_id=v_user and day=p_day and revision=p_revision;
+      if not found then raise exception 'CHECKLIST_CHANGED'; end if;
+    end if;
 
     for v_item in select value from jsonb_array_elements(p_items) loop
       if jsonb_typeof(v_item) <> 'object' or jsonb_typeof(v_item->'id') is distinct from 'string'
@@ -43,9 +49,18 @@ begin
         or jsonb_typeof(v_item->'checked') is distinct from 'boolean' then
         raise exception 'INVALID_CHECKLIST';
       end if;
+      if v_item ? 'note' then
+        if jsonb_typeof(v_item->'note') is distinct from 'string' or char_length(v_item->>'note') > 600 then
+          raise exception 'INVALID_ITEM_NOTE';
+        end if;
+        v_note := v_item->>'note';
+      else
+        select item->>'note' into v_note from jsonb_array_elements(v_row.items) as previous(item)
+          where item->>'id'=v_item->>'id';
+      end if;
       v_ids := array_append(v_ids, v_item->>'id');
       v_items := v_items || jsonb_build_array(jsonb_build_object(
-        'id',v_item->>'id','title',btrim(v_item->>'title'),'checked',v_item->'checked'
+        'id',v_item->>'id','title',btrim(v_item->>'title'),'checked',v_item->'checked','note',coalesce(v_note,'')
       ));
     end loop;
 
@@ -65,11 +80,11 @@ begin
       select items into v_items from public.daily_market_checklists
         where user_id=v_user and day<p_day order by day desc limit 1;
       if found then
-        select coalesce(jsonb_agg(item || '{"checked":false}'::jsonb order by position), '[]'::jsonb) into v_items
+        select coalesce(jsonb_agg(item || '{"checked":false,"note":""}'::jsonb order by position), '[]'::jsonb) into v_items
           from jsonb_array_elements(v_items) with ordinality as previous(item,position);
       else
         select jsonb_agg(jsonb_build_object(
-          'id','00000000-0000-4000-8000-' || lpad(position::text,12,'0'),'title',title,'checked',false
+          'id','00000000-0000-4000-8000-' || lpad(position::text,12,'0'),'title',title,'checked',false,'note',''
         ) order by position) into v_items
         from unnest(array[
           '시장 Breadth','지수 이평 추이','물가 및 금리','네오클라우드 CDS, HY스프레드',

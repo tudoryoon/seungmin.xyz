@@ -11,8 +11,13 @@ const draft = () => drafts.get(day);
 const canWrite = () => editable() && !loading && !writing && !failure;
 
 function getDraft() {
-  if (!draft()) drafts.set(day, {revision:state.revision, items:null, comment:state.comment});
+  if (!draft()) drafts.set(day, {revision:state.revision, items:null, comment:state.comment, itemNotes:new Map()});
   return draft();
+}
+
+function clearCleanDraft() {
+  const pending = draft();
+  if (pending && !pending.items && !pending.itemNotes.size && pending.comment === state.comment) drafts.delete(day);
 }
 
 function controls() {
@@ -24,13 +29,65 @@ function controls() {
   $('cancel').disabled = writing;
   $('add').disabled = !ready || pending?.items?.length >= 40;
   $('save').hidden = !editable();
-  $('save').disabled = !ready || !(editing || (pending && pending.comment !== state.comment));
+  $('save').disabled = !ready || !(editing || (pending && (pending.comment !== state.comment || pending.itemNotes.size)));
   $('note').disabled = !ready;
-  $('items').querySelectorAll('input,button').forEach(node => { node.disabled = !ready; });
+  $('items').querySelectorAll('input,button,textarea').forEach(node => {
+    node.disabled = !ready || (node.dataset.saveItemNote && !pending?.itemNotes.has(node.dataset.saveItemNote));
+  });
   $('retry').hidden = !failure;
   panel.setAttribute('aria-busy', String(loading || writing));
   $('status').textContent = loading ? '불러오는 중…' : writing ? '저장 중…' : failure
     || (state && !editable() && !state.revision ? '저장된 체크 기록이 없어요.' : '');
+}
+
+function renderItemNote(row, item) {
+  const saved = item.note || '';
+  if (!editable()) {
+    if (!saved) return;
+    const note = document.createElement('p');
+    note.className = 'market-checklist-item-note'; note.textContent = saved;
+    row.append(note);
+    return;
+  }
+
+  const edit = document.createElement('button');
+  const form = document.createElement('form');
+  const input = document.createElement('textarea');
+  const save = document.createElement('button');
+  const cancel = document.createElement('button');
+  const buttons = document.createElement('div');
+  edit.type = 'button'; edit.className = 'market-checklist-note-toggle';
+  edit.dataset.editItemNote = item.id;
+  edit.textContent = saved || '+ 코멘트';
+  edit.setAttribute('aria-label', `${item.title} 코멘트 ${saved ? '수정' : '추가'}`);
+  form.className = 'market-checklist-item-note-editor';
+  form.hidden = !draft()?.itemNotes.has(item.id);
+  edit.hidden = !form.hidden;
+  input.rows = 2; input.maxLength = 600; input.value = draft()?.itemNotes.get(item.id) ?? saved;
+  input.setAttribute('aria-label', `${item.title} 코멘트`);
+  input.placeholder = '이 항목에 대한 코멘트';
+  save.type = 'submit'; save.textContent = '저장'; save.dataset.saveItemNote = item.id;
+  save.setAttribute('aria-label', `${item.title} 코멘트 저장`);
+  cancel.type = 'button'; cancel.textContent = '취소';
+  buttons.append(save, cancel); form.append(input, buttons); row.append(edit, form);
+
+  edit.addEventListener('click', () => { edit.hidden = true; form.hidden = false; input.focus(); });
+  input.addEventListener('input', () => {
+    if (input.value === saved) { draft()?.itemNotes.delete(item.id); clearCleanDraft(); }
+    else getDraft().itemNotes.set(item.id, input.value);
+    controls();
+  });
+  cancel.addEventListener('click', () => {
+    draft()?.itemNotes.delete(item.id); clearCleanDraft();
+    input.value = saved; form.hidden = true; edit.hidden = false;
+    controls(); edit.focus();
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!draft()?.itemNotes.has(item.id)) return;
+    const note = input.value.trim();
+    write(state.items.map(entry => entry.id === item.id ? {...entry, note} : entry), state.comment, {noteId:item.id});
+  });
 }
 
 function render() {
@@ -62,8 +119,9 @@ function render() {
       label.append(input, title); row.append(label);
       input.addEventListener('change', () => {
         const checked = input.checked;
-        write(items.map(entry => entry.id === item.id ? {...entry, checked} : entry), state.comment, false, item.id);
+        write(items.map(entry => entry.id === item.id ? {...entry, checked} : entry), state.comment, {checkId:item.id});
       });
+      renderItemNote(row, item);
     }
     return row;
   }));
@@ -79,6 +137,7 @@ function errorMessage(error) {
   if (error?.message === 'CHECKLIST_CHANGED') return '다른 화면에서 수정됐어요. 다시 불러와 주세요.';
   if (error?.message === 'DAY_CHANGED') return '날짜가 바뀌었어요. 오늘 노트를 다시 열어 주세요.';
   if (error?.message === 'INVALID_CHECKLIST') return '항목은 40개까지, 항목 이름은 120자까지 입력할 수 있어요.';
+  if (error?.message === 'INVALID_ITEM_NOTE') return '항목별 코멘트는 600자까지 입력할 수 있어요.';
   return '체크 목록을 저장하거나 불러오지 못했어요.';
 }
 
@@ -105,7 +164,7 @@ async function sync(force = false) {
   }
 }
 
-async function write(items, comment, saveDraft, focusId) {
+async function write(items, comment, {saveDraft = false, checkId, noteId} = {}) {
   if (!canWrite()) return;
   const token = epoch, savedDay = day;
   writing = true;
@@ -119,15 +178,22 @@ async function write(items, comment, saveDraft, focusId) {
     if (data?.day !== savedDay || !Array.isArray(data.items)) throw new Error('INVALID_STATE');
     state = data;
     if (saveDraft) drafts.delete(day);
-    else if (draft()) draft().revision = data.revision;
+    else if (draft()) {
+      draft().revision = data.revision;
+      if (noteId) draft().itemNotes.delete(noteId);
+      clearCleanDraft();
+    }
   } catch (error) {
     if (token === epoch) failure = errorMessage(error);
   } finally {
     if (token === epoch) {
       writing = false;
       render();
-      if (focusId && window.journalCalendar?.range().selected === savedDay && !panel.hidden) {
-        [...$('items').querySelectorAll('input')].find(input => input.dataset.checkId === focusId)?.focus({preventScroll:true});
+      if ((checkId || noteId) && window.journalCalendar?.range().selected === savedDay && !panel.hidden) {
+        const target = checkId
+          ? [...$('items').querySelectorAll('input')].find(input => input.dataset.checkId === checkId)
+          : [...$('items').querySelectorAll('[data-edit-item-note]')].find(button => button.dataset.editItemNote === noteId);
+        target?.focus({preventScroll:true});
       }
       sync();
     }
@@ -146,24 +212,25 @@ $('add').addEventListener('click', () => {
 });
 $('cancel').addEventListener('click', () => {
   draft().items = null;
-  if (draft().comment === state.comment) drafts.delete(day);
+  clearCleanDraft();
   render();
   $('edit').focus();
 });
 $('note').addEventListener('input', () => {
   const pending = getDraft();
   pending.comment = $('note').value;
-  if (!pending.items && pending.comment === state.comment) drafts.delete(day);
+  clearCleanDraft();
   controls();
 });
 $('save').addEventListener('click', () => {
   const pending = draft();
-  const items = (pending.items || state.items).map(item => ({...item, title:item.title.trim()}));
+  const items = (pending.items || state.items).map(item => ({...item, title:item.title.trim(),
+    note:(pending.itemNotes.get(item.id) ?? item.note ?? '').trim()}));
   if (items.some(item => !item.title)) {
     $('status').textContent = '빈 항목에 이름을 입력하거나 삭제해 주세요.';
     return;
   }
-  write(items, pending.comment, true);
+  write(items, pending.comment, {saveDraft:true});
 });
 $('retry').addEventListener('click', () => {
   if (draft() && !confirm('저장하지 않은 체크 목록 변경을 버리고 다시 불러올까요?')) return;

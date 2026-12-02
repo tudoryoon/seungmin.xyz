@@ -33,12 +33,16 @@ try {
   assert.equal(initial.revision,0);
   assert.deepEqual((await read('2026-12-01')).items,[]);
   await assert.rejects(save(firstDay,0,[initial.items[0],initial.items[0]],''),/INVALID_CHECKLIST/);
-  const edited = [{...initial.items[0], checked:true}, ...initial.items.slice(2), {
+  await assert.rejects(save(firstDay,0,[{...initial.items[0],note:'가'.repeat(601)}],''),/INVALID_ITEM_NOTE/);
+  const edited = [{...initial.items[0], checked:true, note:'항목별 코멘트'}, ...initial.items.slice(2), {
     id:'10000000-0000-4000-8000-000000000001', title:'  추가 항목  ', checked:false
   }];
   const snapshot = await save(firstDay,0,edited,'오늘 코멘트');
   assert.equal(snapshot.items.at(-1).title,'추가 항목');
   assert.deepEqual(await read(firstDay),snapshot);
+  const oldClientItems = snapshot.items.map(({id,title,checked}) => ({id,title,checked}));
+  const oldClientSave = await save(firstDay,snapshot.revision,oldClientItems,snapshot.comment);
+  assert.equal(oldClientSave.items[0].note,'항목별 코멘트','an older client omitting notes does not erase them');
   await assert.rejects(save(firstDay,0,initial.items,''),/CHECKLIST_CHANGED/);
   await assert.rejects(db.query('select * from public.daily_market_checklists'), error => error.code === '42501');
   await account(other);
@@ -47,11 +51,12 @@ try {
   await account(owner);
   const rollover = await read(nextDay);
   assert.equal(rollover.today,nextDay);
-  assert.deepEqual(rollover.items,snapshot.items.map(item => ({...item, checked:false})));
+  assert.deepEqual(rollover.items,snapshot.items.map(item => ({...item, checked:false, note:''})));
   assert.equal(rollover.comment,'');
   const yesterday = await read(firstDay);
   assert.equal(yesterday.comment,'오늘 코멘트');
   assert.equal(yesterday.items[0].checked,true);
+  assert.equal(yesterday.items[0].note,'항목별 코멘트');
   await assert.rejects(save(firstDay,1,[],''),/DAY_CHANGED/);
   await save(nextDay,0,[],'빈 목록');
   await db.exec("reset role; update test.clock set value='2026-12-05T00:00:00Z'");
@@ -94,6 +99,18 @@ try {
     await until(() => $('market-checklist-count').textContent === '1 / 8');
     assert.equal($('market-checklist-note').value,'관찰 메모');
     assert.equal((await read(selected)).comment,'','checking does not silently send an unsaved comment');
+    const noteRow = $('market-checklist-items').children[1];
+    noteRow.querySelector('[data-edit-item-note]').click();
+    const itemNote = noteRow.querySelector('textarea');
+    itemNote.value = '이평 추이 메모';
+    itemNote.dispatchEvent(new window.Event('input'));
+    noteRow.querySelector('[data-save-item-note]').click();
+    await until(() => $('market-checklist-items').children[1].querySelector('[data-edit-item-note]').textContent === '이평 추이 메모');
+    assert.equal((await read(selected)).items[1].note,'이평 추이 메모');
+    assert.equal($('market-checklist-note').value,'관찰 메모','an item save preserves the unsaved overall comment');
+    $('market-checklist-items').querySelector('input').click();
+    await until(() => $('market-checklist-count').textContent === '0 / 8');
+    assert.equal((await read(selected)).items[1].note,'이평 추이 메모','a later check preserves the saved item note');
     $('market-checklist-edit').click();
     $('market-checklist-items').querySelector('button').click();
     $('market-checklist-add').click();
@@ -101,7 +118,7 @@ try {
     newItem.value = '변동성';
     newItem.dispatchEvent(new window.Event('input'));
     $('market-checklist-save').click();
-    await until(() => $('market-checklist-items').lastElementChild.textContent === '변동성');
+    await until(() => $('market-checklist-items').lastElementChild.querySelector('label span')?.textContent === '변동성');
     assert.equal((await read(selected)).comment,'관찰 메모');
     await db.exec("reset role; update test.clock set value='2026-12-06T00:00:00Z'");
     await account(other);
@@ -109,10 +126,12 @@ try {
     await until(() => !$('market-checklist-saved-note').hidden);
     assert.equal($('market-checklist-saved-note').textContent,'관찰 메모');
     assert.equal($('market-checklist-items').querySelector('input').disabled,true);
+    assert.equal($('market-checklist-items').querySelector('.market-checklist-item-note').textContent,'이평 추이 메모');
     selected = '2026-12-06';
     window.dispatchEvent(new window.Event('journal-calendar-range'));
     await until(() => $('market-checklist-count').textContent === '0 / 8' && !$('market-checklist-note').disabled);
     assert.equal($('market-checklist-note').value,'');
+    assert.ok([...$('market-checklist-items').querySelectorAll('[data-edit-item-note]')].every(button => button.textContent === '+ 코멘트'));
     authChanged('SIGNED_OUT', null);
     await until(() => $('market-checklist').hidden);
     assert.equal($('market-checklist-items').children.length,0);

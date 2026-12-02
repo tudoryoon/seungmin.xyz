@@ -11,7 +11,7 @@
   border-radius: 6px;
   background: #192622;
   color: #e1ebe2;
-  font-size: 14px;
+  font-size: 13px;
   color-scheme: dark;
 }
 .market-checklist-heading, .market-checklist-actions {
@@ -21,7 +21,7 @@
   gap: 8px;
   flex-wrap: wrap;
 }
-.market-checklist-heading h2 { font-size: 16px; }
+.market-checklist-heading h2 { font-size: 15px; }
 #market-checklist-count { color: #a9bfb0; font-size: 12px; }
 #market-checklist-items { list-style: none; padding: 0; margin: 12px 0; }
 #market-checklist-items li { border-bottom: 1px solid #31433a; }
@@ -30,7 +30,8 @@
   flex-direction: row;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px 0;
+  padding: 7px 0 4px;
+  font-size: 13px;
   line-height: 1.45;
   overflow-wrap: anywhere;
   cursor: pointer;
@@ -50,6 +51,27 @@
 #market-checklist .market-checklist-edit-row input { flex: 1; padding: 6px 8px; min-height: 36px; }
 #market-checklist button { font-size: 12px; padding: 6px 9px; min-height: 34px; }
 #market-checklist button:disabled { opacity: .55; cursor: default; }
+#market-checklist .market-checklist-note-toggle, .market-checklist-item-note {
+  display: block;
+  max-width: calc(100% - 25px);
+  margin: 0 0 4px 25px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #adbfaf;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+#market-checklist .market-checklist-note-toggle { min-height: 26px; }
+#market-checklist .market-checklist-note-toggle:hover { color: #e1ebe2; }
+.market-checklist-item-note-editor { margin: 2px 0 8px 25px; }
+.market-checklist-item-note-editor textarea { font-size: 13px; padding: 6px 8px; }
+.market-checklist-item-note-editor > div { display: flex; gap: 6px; margin: 4px 0 0; }
+#market-checklist .market-checklist-item-note-editor button { min-height: 29px; font-size: 11px; }
+#market-checklist :is(textarea,input):focus-visible { outline: 2px solid #a6cead; outline-offset: 2px; }
 #market-checklist-comment { margin-top: 16px; }
 #market-checklist-comment label { color: #b9cabd; margin-bottom: 6px; }
 #market-checklist-note { font-size: 16px; padding: 8px; }
@@ -67,4 +89,9 @@
 }
 @media (min-width: 1700px) {
   .schedule-notebook:not([hidden]):has(#market-checklist:not([hidden])) { margin-inline-start: -258px; }
+}
+@media (max-width: 760px) {
+  #market-checklist { padding: 12px; }
+  #market-checklist .market-checklist-item-note-editor textarea,
+  #market-checklist .market-checklist-edit-row input { font-size: 16px; }
 }
