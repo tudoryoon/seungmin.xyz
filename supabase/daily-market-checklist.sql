@@ -47,6 +47,8 @@ declare
   v_items jsonb := '[]'::jsonb;
   v_ids text[] := '{}';
   v_note text;
+  v_previous_item jsonb;
+  v_image_path text;
 begin
   if v_user is null then raise exception 'AUTH_REQUIRED'; end if;
   if p_day is null then raise exception 'DAY_REQUIRED'; end if;
@@ -78,18 +80,32 @@ begin
         or jsonb_typeof(v_item->'checked') is distinct from 'boolean' then
         raise exception 'INVALID_CHECKLIST';
       end if;
+      select item into v_previous_item from jsonb_array_elements(v_row.items) as previous(item)
+        where item->>'id'=v_item->>'id';
       if v_item ? 'note' then
         if jsonb_typeof(v_item->'note') is distinct from 'string' or char_length(v_item->>'note') > 600 then
           raise exception 'INVALID_ITEM_NOTE';
         end if;
         v_note := v_item->>'note';
       else
-        select item->>'note' into v_note from jsonb_array_elements(v_row.items) as previous(item)
-          where item->>'id'=v_item->>'id';
+        v_note := v_previous_item->>'note';
+      end if;
+      if v_item ? 'image_path' then
+        v_image_path := v_item->>'image_path';
+        if jsonb_typeof(v_item->'image_path') not in ('string','null') or
+          (v_image_path is not null and v_image_path is distinct from v_previous_item->>'image_path' and (
+            v_image_path !~ ('^' || v_user::text || '/' || p_day::text || '/[a-f0-9-]{36}\.(jpg|png|webp|gif|avif)$') or
+            not exists (select 1 from storage.objects where bucket_id='market-checklist-images' and name=v_image_path)
+          )) then
+          raise exception 'INVALID_CHECKLIST_IMAGE';
+        end if;
+      else
+        v_image_path := v_previous_item->>'image_path';
       end if;
       v_ids := array_append(v_ids, v_item->>'id');
       v_items := v_items || jsonb_build_array(jsonb_build_object(
-        'id',v_item->>'id','title',btrim(v_item->>'title'),'checked',v_item->'checked','note',coalesce(v_note,'')
+        'id',v_item->>'id','title',btrim(v_item->>'title'),'checked',v_item->'checked',
+        'note',coalesce(v_note,''),'image_path',v_image_path
       ));
     end loop;
 
@@ -110,11 +126,11 @@ begin
       select items into v_items from public.daily_market_checklists
         where user_id=v_user and day<p_day order by day desc limit 1;
       if found then
-        select coalesce(jsonb_agg(item || '{"checked":false,"note":""}'::jsonb order by position), '[]'::jsonb) into v_items
+        select coalesce(jsonb_agg(item || '{"checked":false,"note":"","image_path":null}'::jsonb order by position), '[]'::jsonb) into v_items
           from jsonb_array_elements(v_items) with ordinality as previous(item,position);
       else
         select jsonb_agg(jsonb_build_object(
-          'id','00000000-0000-4000-8000-' || lpad(position::text,12,'0'),'title',title,'checked',false,'note',''
+          'id','00000000-0000-4000-8000-' || lpad(position::text,12,'0'),'title',title,'checked',false,'note','','image_path',null
         ) order by position) into v_items
         from unnest(array[
           '시장 Breadth','지수 이평 추이','물가 및 금리','네오클라우드 CDS, HY스프레드',

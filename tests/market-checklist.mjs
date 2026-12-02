@@ -14,6 +14,7 @@ const save = async (day, revision, items, comment, imagePath = null) => (await d
   [day, revision, JSON.stringify(items), comment, imagePath]
 )).rows[0].result;
 const photoPath = `${owner}/${firstDay}/20000000-0000-4000-8000-000000000001.png`;
+const itemPhotoPath = `${owner}/${firstDay}/20000000-0000-4000-8000-000000000002.png`;
 
 try {
   await db.exec(`create role anon; create role authenticated; create schema auth;
@@ -45,11 +46,13 @@ try {
   assert.deepEqual((await read('2026-12-01')).items,[]);
   await assert.rejects(save(firstDay,0,[initial.items[0],initial.items[0]],''),/INVALID_CHECKLIST/);
   await assert.rejects(save(firstDay,0,[{...initial.items[0],note:'가'.repeat(601)}],''),/INVALID_ITEM_NOTE/);
-  const edited = [{...initial.items[0], checked:true, note:'항목별 코멘트'}, ...initial.items.slice(2), {
+  const edited = [{...initial.items[0], checked:true, note:'항목별 코멘트',image_path:itemPhotoPath}, ...initial.items.slice(2), {
     id:'10000000-0000-4000-8000-000000000001', title:'  추가 항목  ', checked:false
   }];
   await assert.rejects(save(firstDay,0,edited,'오늘 코멘트',photoPath),/INVALID_CHECKLIST_IMAGE/);
   await db.query("insert into storage.objects values ('market-checklist-images',$1)",[photoPath]);
+  await assert.rejects(save(firstDay,0,edited,'오늘 코멘트',photoPath),/INVALID_CHECKLIST_IMAGE/);
+  await db.query("insert into storage.objects values ('market-checklist-images',$1)",[itemPhotoPath]);
   const snapshot = await save(firstDay,0,edited,'오늘 코멘트',photoPath);
   assert.equal(snapshot.image_path,photoPath);
   assert.equal(snapshot.items.at(-1).title,'추가 항목');
@@ -58,24 +61,27 @@ try {
   const oldClientSave = await save(firstDay,snapshot.revision,oldClientItems,snapshot.comment);
   assert.equal(oldClientSave.items[0].note,'항목별 코멘트','an older client omitting notes does not erase them');
   assert.equal(oldClientSave.image_path,photoPath,'an older client omitting attachments preserves them');
+  assert.equal(oldClientSave.items[0].image_path,itemPhotoPath);
   await assert.rejects(save(firstDay,0,initial.items,''),/CHECKLIST_CHANGED/);
   await assert.rejects(db.query('select * from public.daily_market_checklists'), error => error.code === '42501');
   await account(other);
   assert.deepEqual(await read(firstDay),initial,'another account starts with the default template');
   assert.equal((await db.query('select name from storage.objects')).rows.length,0);
   await assert.rejects(save(firstDay,0,initial.items,'',photoPath),/INVALID_CHECKLIST_IMAGE/);
+  await assert.rejects(save(firstDay,0,[{...initial.items[0],image_path:itemPhotoPath}],''),/INVALID_CHECKLIST_IMAGE/);
   await assert.rejects(db.query("insert into storage.objects values ('market-checklist-images',$1)",[`${owner}/${firstDay}/30000000-0000-4000-8000-000000000001.png`]), error => error.code === '42501');
   await db.exec("reset role; update test.clock set value='2026-12-02T15:00:00Z'");
   await account(owner);
   const rollover = await read(nextDay);
   assert.equal(rollover.today,nextDay);
-  assert.deepEqual(rollover.items,snapshot.items.map(item => ({...item, checked:false, note:''})));
+  assert.deepEqual(rollover.items,snapshot.items.map(item => ({...item, checked:false, note:'', image_path:null})));
   assert.equal(rollover.comment,'');
   assert.equal(rollover.image_path,null);
   const yesterday = await read(firstDay);
   assert.equal(yesterday.comment,'오늘 코멘트');
   assert.equal(yesterday.items[0].checked,true);
   assert.equal(yesterday.items[0].note,'항목별 코멘트');
+  assert.equal(yesterday.items[0].image_path,itemPhotoPath);
   assert.equal(yesterday.image_path,photoPath);
   assert.equal((await db.query('delete from storage.objects where name=$1 returning name',[photoPath])).rows.length,0,'historical photos cannot be removed by a storage request');
   await assert.rejects(save(firstDay,1,[],''),/DAY_CHANGED/);
@@ -151,12 +157,24 @@ try {
     await until(() => $('market-checklist-count').textContent === '0 / 8');
     assert.equal((await read(selected)).items[1].note,'이평 추이 메모','a later check preserves the saved item note');
     const png = new window.File([new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aW5oAAAAASUVORK5CYII=','base64'))], 'clipboard.png', {type:'image/png'});
-    const paste = new window.Event('paste',{cancelable:true});
-    Object.defineProperty(paste,'clipboardData',{value:{files:[png]}});
-    $('market-checklist-note').dispatchEvent(paste);
-    await until(() => !$('market-checklist-image').hidden);
+    const pasteInto = target => {
+      const event = new window.Event('paste',{cancelable:true});
+      Object.defineProperty(event,'clipboardData',{value:{files:[png]}});
+      target.dispatchEvent(event);
+      return event;
+    };
+    const row = () => $('market-checklist-items').children[1];
+    assert.equal(pasteInto($('market-checklist-note')).defaultPrevented,false,'overall comment no longer offers new attachments');
+    row().querySelector('[data-edit-item-note]').click();
+    const paste = pasteInto(row().querySelector('textarea'));
+    await until(() => row().querySelector('img:not([hidden])'));
     assert.equal(paste.defaultPrevented,true);
     assert.equal(uploaded.size,0,'paste previews without uploading until saving');
+    row().querySelector('[data-save-item-note]').click();
+    await until(() => row().querySelector('img:not([hidden])') && !row().querySelector('[data-edit-item-note]').hidden);
+    const storedPath = (await read(selected)).items[1].image_path;
+    assert.ok(uploaded.has(storedPath),'the inline save attaches the image to its item');
+    assert.equal((await read(selected)).comment,'','the unsaved overall comment is independent');
     $('market-checklist-edit').click();
     $('market-checklist-items').querySelector('button').click();
     $('market-checklist-add').click();
@@ -166,21 +184,20 @@ try {
     $('market-checklist-save').click();
     await until(() => $('market-checklist-items').lastElementChild.querySelector('label span')?.textContent === '변동성');
     assert.equal((await read(selected)).comment,'관찰 메모');
-    const storedPath = (await read(selected)).image_path;
-    assert.ok(uploaded.has(storedPath),'the note and attachment are saved together');
+    assert.equal((await read(selected)).items[0].image_path,storedPath,'other list edits preserve the attached image');
     await db.exec("reset role; update test.clock set value='2026-12-06T00:00:00Z'");
     await account(other);
     $('refresh-records').click();
     await until(() => !$('market-checklist-saved-note').hidden);
     assert.equal($('market-checklist-saved-note').textContent,'관찰 메모');
-    await until(() => !$('market-checklist-image').hidden);
+    await until(() => $('market-checklist-items').querySelector('img:not([hidden])'));
     assert.equal($('market-checklist-items').querySelector('input').disabled,true);
     assert.equal($('market-checklist-items').querySelector('.market-checklist-item-note').textContent,'이평 추이 메모');
     selected = '2026-12-06';
     window.dispatchEvent(new window.Event('journal-calendar-range'));
     await until(() => $('market-checklist-count').textContent === '0 / 8' && !$('market-checklist-note').disabled);
     assert.equal($('market-checklist-note').value,'');
-    assert.equal($('market-checklist-image').hidden,true);
+    assert.equal($('market-checklist-items').querySelector('img'),null);
     assert.ok([...$('market-checklist-items').querySelectorAll('[data-edit-item-note]')].every(button => button.textContent === '+ 코멘트'));
     authChanged('SIGNED_OUT', null);
     await until(() => $('market-checklist').hidden);
