@@ -10,15 +10,15 @@ panel.innerHTML = `
   <progress id="daily-meter" max="1" value="0" aria-label="오늘 완료한 할 일"></progress>
   <div id="daily-groups">
     <h3 id="daily-remaining-title" class="daily-group-title">남은 할 일</h3>
-    <section id="daily-carried" class="daily-period" aria-labelledby="daily-carried-title" hidden>
-      <h4 id="daily-carried-title">이월된 할 일</h4>
-      <ul id="daily-carried-list" class="daily-list"></ul>
-    </section>
     <div id="daily-list">
       <section class="daily-period" aria-labelledby="daily-am-title"><h4 id="daily-am-title">오전</h4><ul id="daily-am-list" class="daily-list"></ul><p id="daily-am-empty" class="daily-empty"></p></section>
       <section class="daily-period" aria-labelledby="daily-pm-title"><h4 id="daily-pm-title">오후</h4><ul id="daily-pm-list" class="daily-list"></ul><p id="daily-pm-empty" class="daily-empty"></p></section>
       <p class="daily-period-help">KST 정오 12시부터 오전의 미완료 할 일은 오후로 이동합니다.</p>
     </div>
+    <section id="daily-carried" class="daily-period" aria-labelledby="daily-carried-title" hidden>
+      <h4 id="daily-carried-title">이월된 할 일</h4>
+      <ul id="daily-carried-list" class="daily-list"></ul>
+    </section>
     <p id="daily-empty" class="daily-empty" hidden>오늘 할 일을 모두 마쳤어요.</p>
     <details id="daily-completed" open hidden><summary id="daily-completed-title">완료한 일 · 0개</summary>
       <ul id="daily-completed-list" class="daily-list" aria-labelledby="daily-completed-title"></ul>
@@ -40,7 +40,8 @@ const now = () => serverClock ? serverClock + Math.max(0,Date.now()-clockReadAt)
 const noon = () => Date.parse((state?.day || new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now())))+'T12:00:00+09:00');
 const currentPeriod = () => now() >= noon() ? 'pm' : 'am';
 const taskPeriod = task => !task.completed && currentPeriod()==='pm' ? 'pm' : task.period || 'am';
-const visibleTasks = () => [...(state?.carried_tasks || []), ...(state?.tasks || [])];
+const visibleTasks = () => [...(state?.tasks || []), ...(state?.carried_tasks || [])];
+const taskListOrder = task => task.day ? 2 : taskPeriod(task) === 'am' ? 0 : 1;
 const taskKey = task => task.day ? `${task.day}/${task.id}` : task.id;
 const taskCheckbox = key => [...panel.querySelectorAll('[data-task-check]')].find(node => node.dataset.taskCheck === key);
 function updatePeriod() {
@@ -262,7 +263,7 @@ async function mutate(action, values = {}, focusId) {
       windowPosition = [window.scrollX,window.scrollY];
       if (values.p_completed) {
         const visible = visibleTasks().filter(task => !task.completed)
-          .sort((a,b) => (a.day ? '' : taskPeriod(a)).localeCompare(b.day ? '' : taskPeriod(b)));
+          .sort((a,b) => taskListOrder(a) - taskListOrder(b));
         const index = visible.findIndex(task => taskKey(task) === focusId);
         const ordered = [...visible.slice(index+1),...visible.slice(0,index)];
         nextFocus = ordered.length ? taskKey(ordered[0]) : 'completed-summary';

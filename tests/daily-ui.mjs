@@ -225,6 +225,8 @@ app=await setup({saved:{...seed(),tasks:[{id:'a',title:'오늘 할 일',complete
   $('refresh-records').click();
   await until(()=>$('daily-carried-list').children.length===1&&!$('daily-edit').disabled);
   assert.equal(selected,saved.day,'an open note on today follows the KST date change');
+  assert.ok($('daily-list').compareDocumentPosition($('daily-carried')) & w.Node.DOCUMENT_POSITION_FOLLOWING,
+    'today’s tasks are above carryover even when the new day has no tasks yet');
   assert.equal($('daily-carried-list').querySelector('time').dateTime,previousDay);
   assert.equal($('daily-carried-list').querySelector('.daily-task-note').textContent,'원래 메모');
   $('daily-carried-list').querySelector('input').click();
