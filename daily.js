@@ -34,6 +34,7 @@ panel.innerHTML = `
 const $ = id => document.getElementById(id);
 let user = null, epoch = 0, state = null, busy = false, loading = false, editing = false, dirty = false;
 let draft = [], failure = '', notice = '', blocked = false, deadline = 0, timer = 0, lastRead = 0;
+let noteDraft = null;
 let logoutSnapshot = [];
 let noonTimer = 0, serverClock = 0, clockReadAt = 0;
 const now = () => serverClock ? serverClock + Math.max(0,Date.now()-clockReadAt) : Date.now();
@@ -51,7 +52,7 @@ function updatePeriod() {
   if (remaining>0) {noonTimer=setTimeout(updatePeriod,remaining+20);return;}
   if (busy || loading) {noonTimer=setTimeout(updatePeriod,100);return;}
   // Never rebuild an editor at noon: unsaved text and the cursor must survive.
-  if (!editing && active) {
+  if (!editing && !noteDraft && active) {
     const scroll=[];
     for(let node=panel;node;node=node.parentElement)scroll.push([node,node.scrollTop]);
     const focused=document.activeElement?.dataset.taskCheck;
@@ -90,9 +91,55 @@ function controls() {
   $('daily-edit').disabled = locked || blocked || !state;
   panel.querySelectorAll('[data-task-check]').forEach(node => { node.disabled = locked || blocked; });
   panel.querySelectorAll('[data-task-note]').forEach(node => { node.disabled = locked || blocked; });
+  panel.querySelectorAll('[data-save-task-note]').forEach(node => { node.disabled = locked || blocked; });
   $('daily-status').textContent = busy ? '저장 중…' : loading ? '불러오는 중…' : notice;
   $('daily-error').textContent = failure;
   $('daily-retry').hidden = !failure;
+}
+const noteChanged = () => noteDraft && noteDraft.value !== noteDraft.original;
+function closeNote() {
+  if (noteChanged() && !confirm('작성 중인 메모를 버릴까요?')) return false;
+  noteDraft = null;
+  return true;
+}
+function focusNoteButton(id) {
+  [...panel.querySelectorAll('[data-task-note]')].find(button => button.dataset.taskNote === id)?.focus({preventScroll:true});
+}
+function appendNoteControl(row, task) {
+  if (noteDraft?.id !== task.id || editing) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'daily-note-button';
+    button.dataset.taskNote = task.id; button.textContent = task.note ? '메모 수정' : '+ 메모 추가';
+    button.setAttribute('aria-label', `${task.title} 메모 ${task.note ? '수정' : '추가'}`);
+    button.addEventListener('click', () => {
+      if (!closeNote()) return;
+      noteDraft = {id:task.id,original:task.note || '',value:task.note || ''};
+      render();
+      panel.querySelector('.daily-inline-note textarea')?.focus();
+    });
+    row.append(button);
+    return;
+  }
+
+  const form = document.createElement('form'), input = document.createElement('textarea');
+  const actions = document.createElement('div'), save = document.createElement('button'), cancel = document.createElement('button');
+  form.className = 'daily-inline-note';
+  input.rows = 2; input.maxLength = 2000; input.value = noteDraft.value;
+  input.placeholder = '이 할 일에 메모 남기기';
+  input.setAttribute('aria-label', `${task.title} 메모`);
+  input.addEventListener('input', () => { noteDraft.value = input.value; });
+  save.type = 'submit'; save.className = 'daily-primary'; save.textContent = '저장'; save.dataset.saveTaskNote = '';
+  cancel.type = 'button'; cancel.textContent = '취소';
+  cancel.addEventListener('click', () => { noteDraft = null; render(); focusNoteButton(task.id); });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const note = noteDraft.value.trim();
+    if (note.length > 2000) { failure = errorText({message:'INVALID_NOTE'}); controls(); return; }
+    // Omitted fields retain their stored values in the existing save RPC.
+    const tasks = state.tasks.map(({id,title}) => id === task.id ? {id,title,note} : {id,title});
+    mutate('save', {p_tasks:tasks}, task.id, {saveNote:true});
+  });
+  actions.append(save,cancel); form.append(input,actions); row.append(form);
 }
 function render() {
   const tasks = visibleTasks(), count = tasks.filter(task => task.completed).length;
@@ -121,7 +168,7 @@ function render() {
       mutate('check', values, taskKey(task));
     });
     label.append(input,text); li.append(label);
-    if (task.note) {
+    if (task.note && (task.day || noteDraft?.id !== task.id)) {
       const note = document.createElement('p'); note.className = 'daily-task-note'; note.textContent = task.note; li.append(note);
     }
     if (task.day) {
@@ -132,16 +179,10 @@ function render() {
       (task.completed ? completed : carried).push(li);
       return;
     }
-    const editNote = document.createElement('button'); editNote.type = 'button'; editNote.className = 'daily-note-button';
-    editNote.dataset.taskNote = task.id; editNote.textContent = task.note ? '메모 수정' : '+ 메모 추가';
-    editNote.setAttribute('aria-label', `${task.title} 메모 ${task.note ? '수정' : '추가'}`);
-    editNote.addEventListener('click', () => {
-      startEdit(); render();
-      [...$('daily-inputs').querySelectorAll('textarea')].find(node => node.dataset.noteId === task.id)?.focus();
-    });
     const period = taskPeriod(task);li.dataset.period = period;
     if(task.completed){const badge=document.createElement('small');badge.className='daily-period-badge';badge.textContent=period==='am'?'오전':'오후';li.append(badge);}
-    li.append(editNote); (task.completed ? completed : remaining[period]).push(li);
+    appendNoteControl(li, task);
+    (task.completed ? completed : remaining[period]).push(li);
   });
   $('daily-carried').hidden = !carried.length;
   $('daily-carried-title').textContent = `이월된 할 일 · ${carried.length}개`;
@@ -187,7 +228,7 @@ function startEdit() {
   draft = state.tasks.map(task => ({id:task.id,title:task.title,note:task.note || '',period:taskPeriod(task)}));
   if (!draft.length && state.revision === 0) draft.push({id:crypto.randomUUID(),title:'',period:currentPeriod()});
 }
-function accept(next) {
+function accept(next, {savedNote = false} = {}) {
   if (next?.reward_policy !== 'kst_midnight') throw new Error('POLICY_PENDING');
   if (next?.period_policy !== 'kst_noon') throw new Error('PERIOD_POLICY_PENDING');
   if (!next || !Array.isArray(next.tasks) || !Number.isSafeInteger(next.level) || next.level < 1
@@ -201,6 +242,7 @@ function accept(next) {
     || !/^\d{4}-\d{2}-\d{2}$/.test(task.day) || task.day >= next.day
     || !Number.isFinite(Date.parse(task.updated_at)) || typeof task.note !== 'string'))) throw new Error('INVALID_STATE');
   const previousDay = state?.day;
+  if (savedNote || (noteDraft && (previousDay !== next.day || !next.tasks.some(task => task.id === noteDraft.id)))) noteDraft = null;
   const increased = state && next.level > state.level;
   const previousLevel = state?.level;
   state = next; dirty = false; blocked = false; failure = '';
@@ -228,7 +270,7 @@ function evaluate() {
 }
 async function refresh(force = false) {
   if (!eligible() || loading || busy) return;
-  if (dirty && !force) {
+  if ((dirty || noteDraft) && !force) {
     if (deadline && performance.now() >= deadline) { failure = errorText({message:'DAY_CHANGED'}); blocked = true; controls(); }
     return;
   }
@@ -243,7 +285,7 @@ async function refresh(force = false) {
     failure = errorText(error); blocked = true; render();
   } finally { if (token === epoch) { loading = false; controls(); evaluate(); } }
 }
-async function mutate(action, values = {}, focusId) {
+async function mutate(action, values = {}, focusId, {saveNote = false} = {}) {
   if (!eligible() || !state || busy || loading || blocked) return;
   const token = epoch, started = performance.now(); busy = true; failure = ''; notice = ''; controls();
   let scrollPositions = [], windowPosition = null, nextFocus = null;
@@ -259,8 +301,6 @@ async function mutate(action, values = {}, focusId) {
       // Keep the checked row in place briefly, with controls locked against stray taps.
       await new Promise(resolve => setTimeout(resolve, Math.max(0,350-(performance.now()-started))));
       if (token !== epoch) return;
-      for (let node = panel; node; node = node.parentElement) scrollPositions.push([node,node.scrollLeft,node.scrollTop]);
-      windowPosition = [window.scrollX,window.scrollY];
       if (values.p_completed) {
         const visible = visibleTasks().filter(task => !task.completed)
           .sort((a,b) => taskListOrder(a) - taskListOrder(b));
@@ -269,7 +309,11 @@ async function mutate(action, values = {}, focusId) {
         nextFocus = ordered.length ? taskKey(ordered[0]) : 'completed-summary';
       }
     }
-    accept(data);
+    if (saveNote || action === 'check') {
+      for (let node = panel; node; node = node.parentElement) scrollPositions.push([node,node.scrollLeft,node.scrollTop]);
+      windowPosition = [window.scrollX,window.scrollY];
+    }
+    accept(data, {savedNote:saveNote});
   } catch (error) {
     if (token !== epoch) return;
     failure = errorText(error);
@@ -282,7 +326,9 @@ async function mutate(action, values = {}, focusId) {
       if (eligible() && focusId) {
         const target = nextFocus === 'completed-summary' ? $('daily-completed-title')
           : taskCheckbox(nextFocus || focusId);
-        target?.focus({preventScroll:true});
+        if (saveNote) {
+          if (!noteDraft) focusNoteButton(focusId);
+        } else target?.focus({preventScroll:true});
         for (const [node,left,top] of scrollPositions) { node.scrollLeft = left; node.scrollTop = top; }
         if (windowPosition) window.scrollTo({left:windowPosition[0],top:windowPosition[1],behavior:'instant'});
       }
@@ -291,7 +337,7 @@ async function mutate(action, values = {}, focusId) {
 }
 $('daily-cancel').addEventListener('click',() => { if (dirty && !confirm('작성 중인 변경 내용을 버릴까요?')) return; editing = false; dirty = false; draft = []; render(); });
 $('daily-add').addEventListener('click',() => { if (draft.length >= 20) return; draft.push({id:crypto.randomUUID(),title:'',period:currentPeriod()}); dirty = true; render(); $('daily-inputs').lastElementChild.querySelector('input').focus(); });
-$('daily-edit').addEventListener('click',() => { startEdit(); render(); ($('daily-inputs').querySelector('input') || $('daily-add')).focus(); });
+$('daily-edit').addEventListener('click',() => { if (!closeNote()) return; startEdit(); render(); ($('daily-inputs').querySelector('input') || $('daily-add')).focus(); });
 $('daily-form').addEventListener('submit',event => {
   event.preventDefault();
   const tasks = draft.map(task => ({id:task.id,title:task.title.trim(),note:(task.note || '').trim(),period:task.period})).filter(task => task.title);
@@ -299,8 +345,8 @@ $('daily-form').addEventListener('submit',event => {
   if (tasks.some(task => task.note.length > 2000)) { failure = errorText({message:'INVALID_NOTE'}); controls(); return; }
   mutate('save',{p_tasks:tasks});
 });
-$('daily-retry').addEventListener('click',() => { if (dirty && !confirm('작성 중인 변경 내용을 버리고 다시 불러올까요?')) return; refresh(true); });
-window.addEventListener('beforeunload',event => { if (dirty || busy) { event.preventDefault(); event.returnValue = ''; } });
+$('daily-retry').addEventListener('click',() => { if (dirty && !confirm('작성 중인 변경 내용을 버리고 다시 불러올까요?')) return; if (closeNote()) refresh(true); });
+window.addEventListener('beforeunload',event => { if (dirty || noteChanged() || busy) { event.preventDefault(); event.returnValue = ''; } });
 window.addEventListener('journal-view',evaluate);
 $('refresh-records').addEventListener('click',() => refresh());
 new MutationObserver(() => evaluate()).observe(document.body,{attributes:true,attributeFilter:['data-view','class']});
@@ -314,7 +360,7 @@ function account(next) {
   if (user?.id !== next?.id) {
     unlockLogout();
     epoch++; clearTimeout(timer); clearTimeout(noonTimer);serverClock=0;clockReadAt=0;state = null; busy = false; loading = false; editing = false; dirty = false;
-    draft = []; notice = ''; failure = ''; blocked = false; deadline = 0;
+    draft = []; noteDraft = null; notice = ''; failure = ''; blocked = false; deadline = 0;
     $('daily-completed').open = true;
     active = false; panel.hidden = true; level(next ? '…' : 1); render();
     historyView.reset();
