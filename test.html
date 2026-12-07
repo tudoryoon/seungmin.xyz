@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="google-calendar.css?v=20260924-2">
   <link rel="stylesheet" href="workout.css?v=20260924-2">
   <link rel="stylesheet" href="notebook.css?v=20260924-3">
-  <link rel="stylesheet" href="market-checklist.css?v=20261202-4">
+  <link rel="stylesheet" href="market-checklist.css?v=20261207-1">
   <link rel="stylesheet" href="calendar-holidays.css?v=20260929-1">
   <link rel="stylesheet" href="pwa.css?v=1">
   <link rel="stylesheet" href="policy.css?v=20260924-5">
@@ -48,6 +48,7 @@
       <aside id="daily-panel" class="daily-panel" aria-labelledby="daily-title" hidden></aside>
       </div>
       <section id="schedule-notebook" class="schedule-notebook" aria-label="일정 노트" hidden>
+        <div class="notebook-checklists">
         <aside id="market-checklist" aria-labelledby="market-checklist-title" hidden>
           <div class="market-checklist-heading">
             <h2 id="market-checklist-title">Daily 체크 목록</h2>
@@ -69,6 +70,17 @@
           <p id="market-checklist-status" role="status"></p>
           <button id="market-checklist-retry" type="button" hidden>다시 불러오기</button>
         </aside>
+        <aside id="weekly-checklist" aria-labelledby="weekly-checklist-title" hidden>
+          <div class="market-checklist-heading">
+            <h2 id="weekly-checklist-title">주간 체크 목록</h2>
+            <span id="weekly-checklist-count"></span>
+          </div>
+          <p id="weekly-checklist-dates"></p>
+          <div id="weekly-checklist-sources"></div>
+          <p id="weekly-checklist-status" role="status"></p>
+          <button id="weekly-checklist-retry" type="button" hidden>다시 불러오기</button>
+        </aside>
+        </div>
         <div class="notebook-main">
         <div class="notebook-toolbar">
           <div class="notebook-date-heading"><span id="notebook-day" aria-hidden="true"></span><div><h2 id="notebook-date" tabindex="-1"></h2><input id="notebook-date-picker" type="date" aria-label="노트 날짜 선택" min="1900-01-01" max="2100-12-31"></div></div>
@@ -188,5 +200,6 @@
   <script type="module" src="library.js?v=20260924-2"></script>
   <script type="module" src="daily.js?v=20261204-1"></script>
   <script type="module" src="market-checklist.js?v=20261202-4"></script>
+  <script type="module" src="weekly-checklist.js?v=20261207-1"></script>
 </body>
 </html>
