@@ -46,7 +46,8 @@ try {
   assert.deepEqual((await read('2026-12-01')).items,[]);
   await assert.rejects(save(firstDay,0,[initial.items[0],initial.items[0]],''),/INVALID_CHECKLIST/);
   await assert.rejects(save(firstDay,0,[{...initial.items[0],note:'가'.repeat(601)}],''),/INVALID_ITEM_NOTE/);
-  const edited = [{...initial.items[0], checked:true, note:'항목별 코멘트',image_path:itemPhotoPath}, ...initial.items.slice(2), {
+  const {image_paths:emptyPaths,...legacyFirst} = initial.items[0];
+  const edited = [{...legacyFirst, checked:true, note:'항목별 코멘트',image_path:itemPhotoPath}, ...initial.items.slice(2), {
     id:'10000000-0000-4000-8000-000000000001', title:'  추가 항목  ', checked:false
   }];
   await assert.rejects(save(firstDay,0,edited,'오늘 코멘트',photoPath),/INVALID_CHECKLIST_IMAGE/);
@@ -55,6 +56,7 @@ try {
   await db.query("insert into storage.objects values ('market-checklist-images',$1)",[itemPhotoPath]);
   const snapshot = await save(firstDay,0,edited,'오늘 코멘트',photoPath);
   assert.equal(snapshot.image_path,photoPath);
+  assert.deepEqual(snapshot.items[0].image_paths,[itemPhotoPath]);
   assert.equal(snapshot.items.at(-1).title,'추가 항목');
   assert.deepEqual(await read(firstDay),snapshot);
   const oldClientItems = snapshot.items.map(({id,title,checked}) => ({id,title,checked}));
@@ -62,19 +64,26 @@ try {
   assert.equal(oldClientSave.items[0].note,'항목별 코멘트','an older client omitting notes does not erase them');
   assert.equal(oldClientSave.image_path,photoPath,'an older client omitting attachments preserves them');
   assert.equal(oldClientSave.items[0].image_path,itemPhotoPath);
+  assert.deepEqual(oldClientSave.items[0].image_paths,[itemPhotoPath]);
+  await assert.rejects(save(firstDay,oldClientSave.revision,[
+    {...edited[0],image_paths:Array(4).fill(itemPhotoPath)}
+  ],''),/INVALID_CHECKLIST_IMAGE/);
+  await assert.rejects(save(firstDay,oldClientSave.revision,[
+    {...edited[0],image_paths:[itemPhotoPath,itemPhotoPath]}
+  ],''),/INVALID_CHECKLIST_IMAGE/);
   await assert.rejects(save(firstDay,0,initial.items,''),/CHECKLIST_CHANGED/);
   await assert.rejects(db.query('select * from public.daily_market_checklists'), error => error.code === '42501');
   await account(other);
   assert.deepEqual(await read(firstDay),initial,'another account starts with the default template');
   assert.equal((await db.query('select name from storage.objects')).rows.length,0);
   await assert.rejects(save(firstDay,0,initial.items,'',photoPath),/INVALID_CHECKLIST_IMAGE/);
-  await assert.rejects(save(firstDay,0,[{...initial.items[0],image_path:itemPhotoPath}],''),/INVALID_CHECKLIST_IMAGE/);
+  await assert.rejects(save(firstDay,0,[{...initial.items[0],image_paths:[itemPhotoPath]}],''),/INVALID_CHECKLIST_IMAGE/);
   await assert.rejects(db.query("insert into storage.objects values ('market-checklist-images',$1)",[`${owner}/${firstDay}/30000000-0000-4000-8000-000000000001.png`]), error => error.code === '42501');
   await db.exec("reset role; update test.clock set value='2026-12-02T15:00:00Z'");
   await account(owner);
   const rollover = await read(nextDay);
   assert.equal(rollover.today,nextDay);
-  assert.deepEqual(rollover.items,snapshot.items.map(item => ({...item, checked:false, note:'', image_path:null})));
+  assert.deepEqual(rollover.items,snapshot.items.map(item => ({...item, checked:false, note:'', image_path:null,image_paths:[]})));
   assert.equal(rollover.comment,'');
   assert.equal(rollover.image_path,null);
   const yesterday = await read(firstDay);
@@ -167,14 +176,25 @@ try {
     assert.equal(pasteInto($('market-checklist-note')).defaultPrevented,false,'overall comment no longer offers new attachments');
     row().querySelector('[data-edit-item-note]').click();
     const paste = pasteInto(row().querySelector('textarea'));
-    await until(() => row().querySelector('img:not([hidden])'));
+    pasteInto(row().querySelector('textarea'));
+    pasteInto(row().querySelector('textarea'));
+    pasteInto(row().querySelector('textarea'));
+    await until(() => row().textContent.includes('최대 3장'));
+    assert.equal(row().querySelectorAll('img:not([hidden])').length,3);
     assert.equal(paste.defaultPrevented,true);
     assert.equal(uploaded.size,0,'paste previews without uploading until saving');
     row().querySelector('[data-save-item-note]').click();
-    await until(() => row().querySelector('img:not([hidden])') && !row().querySelector('[data-edit-item-note]').hidden);
-    const storedPath = (await read(selected)).items[1].image_path;
-    assert.ok(uploaded.has(storedPath),'the inline save attaches the image to its item');
+    await until(() => row().querySelectorAll('img:not([hidden])').length===3 && !row().querySelector('[data-edit-item-note]').hidden);
+    const storedPaths = (await read(selected)).items[1].image_paths;
+    assert.equal(storedPaths.length,3);
+    assert.ok(storedPaths.every(path => uploaded.has(path)),'the inline save attaches all images to the item');
     assert.equal((await read(selected)).comment,'','the unsaved overall comment is independent');
+    row().querySelector('[data-edit-item-note]').click();
+    row().querySelectorAll('[aria-label$="빼기"]')[1].click();
+    row().querySelector('[data-save-item-note]').click();
+    await until(() => row().querySelectorAll('img:not([hidden])').length===2 && !row().querySelector('[data-edit-item-note]').hidden);
+    const keptPaths = [storedPaths[0],storedPaths[2]];
+    assert.deepEqual((await read(selected)).items[1].image_paths,keptPaths);
     $('market-checklist-edit').click();
     $('market-checklist-items').querySelector('button').click();
     $('market-checklist-add').click();
@@ -184,13 +204,13 @@ try {
     $('market-checklist-save').click();
     await until(() => $('market-checklist-items').lastElementChild.querySelector('label span')?.textContent === '변동성');
     assert.equal((await read(selected)).comment,'관찰 메모');
-    assert.equal((await read(selected)).items[0].image_path,storedPath,'other list edits preserve the attached image');
+    assert.deepEqual((await read(selected)).items[0].image_paths,keptPaths,'other list edits preserve attached images');
     await db.exec("reset role; update test.clock set value='2026-12-06T00:00:00Z'");
     await account(other);
     $('refresh-records').click();
     await until(() => !$('market-checklist-saved-note').hidden);
     assert.equal($('market-checklist-saved-note').textContent,'관찰 메모');
-    await until(() => $('market-checklist-items').querySelector('img:not([hidden])'));
+    await until(() => $('market-checklist-items').querySelectorAll('img:not([hidden])').length===2);
     assert.equal($('market-checklist-items').querySelector('input').disabled,true);
     assert.equal($('market-checklist-items').querySelector('.market-checklist-item-note').textContent,'이평 추이 메모');
     selected = '2026-12-06';

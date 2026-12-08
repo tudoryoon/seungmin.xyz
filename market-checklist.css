@@ -82,6 +82,8 @@
 .market-checklist-image-status { color: #adbfaf; font-size: 11px; line-height: 1.5; margin: 4px 0 0; }
 .market-checklist-image-status:empty { display: none; }
 #market-checklist-items li > .market-checklist-image-attachment { margin-left: 25px; }
+.market-checklist-item-note-editor > .market-checklist-image-attachment { display: grid; margin-top: 4px; }
+.market-checklist-image-entry { min-width: 0; }
 #market-checklist-save { margin-top: 8px; }
 #market-checklist-status { margin: 8px 0 0; font-size: 12px; color: #bacfc0; line-height: 1.5; }
 #market-checklist-status:empty { display: none; }
