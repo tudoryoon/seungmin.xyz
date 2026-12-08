@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="google-calendar.css?v=20260924-2">
   <link rel="stylesheet" href="workout.css?v=20260924-2">
   <link rel="stylesheet" href="notebook.css?v=20260924-3">
-  <link rel="stylesheet" href="market-checklist.css?v=20261208-1">
+  <link rel="stylesheet" href="market-checklist.css?v=20261208-2">
   <link rel="stylesheet" href="calendar-holidays.css?v=20260929-1">
   <link rel="stylesheet" href="pwa.css?v=1">
   <link rel="stylesheet" href="policy.css?v=20260924-5">
@@ -131,6 +131,18 @@
     </section>
   </main>
   <footer class="journal-policy-links policy-links" aria-label="사이트 정책"><a href="privacy.html" target="_blank" rel="noopener noreferrer">개인정보처리방침</a><a href="terms.html" target="_blank" rel="noopener noreferrer">이용약관</a></footer>
+  <dialog id="market-checklist-photo-viewer" aria-labelledby="market-checklist-photo-title">
+    <header>
+      <h2 id="market-checklist-photo-title"></h2>
+      <div>
+        <button type="button" id="market-checklist-photo-size">원본 크기</button>
+        <button type="button" id="market-checklist-photo-close" autofocus>닫기</button>
+      </div>
+    </header>
+    <div id="market-checklist-photo-viewport" tabindex="0" role="region" aria-label="이미지 보기">
+      <img id="market-checklist-photo-original" alt="">
+    </div>
+  </dialog>
   <dialog id="google-editor"><form id="google-form">
     <div class="dialog-head"><h2 id="google-editor-title">Google 일정</h2><button type="button" id="google-close" class="google-icon" aria-label="닫기" title="닫기"><i data-lucide="x"></i></button></div>
     <label>캘린더<select id="google-event-calendar" required></select></label>
@@ -199,7 +211,7 @@
   <script type="module" src="google-calendar.js?v=20260924-4"></script>
   <script type="module" src="library.js?v=20260924-2"></script>
   <script type="module" src="daily.js?v=20261204-1"></script>
-  <script type="module" src="market-checklist.js?v=20261208-1"></script>
+  <script type="module" src="market-checklist.js?v=20261208-2"></script>
   <script type="module" src="weekly-checklist.js?v=20261207-1"></script>
 </body>
 </html>

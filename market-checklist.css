@@ -78,7 +78,51 @@
 #market-checklist-comment label { color: #b9cabd; margin-bottom: 6px; }
 #market-checklist-note { font-size: 16px; padding: 8px; }
 #market-checklist-saved-note { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
-.market-checklist-image { display: block; max-width: 100%; max-height: 420px; height: auto; border-radius: 4px; margin: 4px 0; }
+#market-checklist .market-checklist-image-trigger {
+  display: block;
+  max-width: 100%;
+  min-height: 0;
+  margin: 4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: zoom-in;
+}
+.market-checklist-image { display: block; max-width: 100%; max-height: 420px; height: auto; border-radius: 4px; }
+#market-checklist-photo-viewer {
+  width: calc(100% - 24px);
+  height: calc(100dvh - 24px);
+  max-height: none;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 0;
+  overflow: hidden;
+}
+#market-checklist-photo-viewer[open] { display: grid; }
+#market-checklist-photo-viewer::backdrop { background: rgb(0 0 0 / .82); }
+body:has(#market-checklist-photo-viewer[open]) { overflow: hidden; }
+#market-checklist-photo-viewer header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 12px;
+}
+#market-checklist-photo-viewer h2 { font-size: 14px; overflow-wrap: anywhere; }
+#market-checklist-photo-viewer header div { display: flex; gap: 8px; }
+#market-checklist-photo-viewport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: #0c1417;
+}
+#market-checklist-photo-viewport:focus-visible { outline: 2px solid #a6cead; outline-offset: -2px; }
+#market-checklist-photo-original { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+#market-checklist-photo-viewport.original-size { display: block; overflow: auto; }
+.original-size #market-checklist-photo-original { max-width: none; max-height: none; margin-inline: auto; }
 .market-checklist-image-status { color: #adbfaf; font-size: 11px; line-height: 1.5; margin: 4px 0 0; }
 .market-checklist-image-status:empty { display: none; }
 #market-checklist-items li > .market-checklist-image-attachment { margin-left: 25px; }

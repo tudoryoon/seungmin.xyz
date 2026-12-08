@@ -2,6 +2,9 @@ import {inspectFile} from './library-store.js?v=20260924-2';
 
 const $ = id => document.getElementById(`market-checklist${id ? '-' + id : ''}`);
 const panel = $('');
+const photoViewer = $('photo-viewer');
+const photoViewport = $('photo-viewport');
+const originalPhoto = $('photo-original');
 const client = window.realmClient;
 const drafts = new Map();
 let recovery = location.hash.includes('type=recovery') || new URLSearchParams(location.search).get('recovery') === '1';
@@ -37,7 +40,7 @@ function controls() {
   $('save').hidden = !editable();
   $('save').disabled = !ready || !(editing || (pending && (pending.comment !== state.comment || pending.itemNotes.size || pending.itemPhotos.size)));
   $('note').disabled = !ready;
-  $('items').querySelectorAll('input,button,textarea').forEach(node => {
+  $('items').querySelectorAll('input,button:not(.market-checklist-image-trigger),textarea').forEach(node => {
     const itemId = node.dataset.saveItemNote;
     node.disabled = !ready || (itemId && !pending?.itemNotes.has(itemId) && !pending?.itemPhotos.has(itemId));
   });
@@ -66,10 +69,16 @@ function setItemPhotos(item, photos) {
 function prunePhotoPreviews() {
   const used = new Set([state?.image_path, ...(state?.items || []).flatMap(item => itemPhotos(item).map(photo => photo.file || photo))]);
   for (const [source, preview] of photoPreviews) {
-    if (used.has(source)) continue;
+    if (used.has(source) || (photoViewer.open && preview.url === originalPhoto.src)) continue;
     if (preview.url) URL.revokeObjectURL(preview.url);
     photoPreviews.delete(source);
   }
+}
+
+function setOriginalSize(originalSize) {
+  photoViewport.classList.toggle('original-size', originalSize);
+  $('photo-size').textContent = originalSize ? '화면에 맞추기' : '원본 크기';
+  photoViewport.scrollTop = photoViewport.scrollLeft = 0;
 }
 
 function appendPhoto(container, source, description) {
@@ -86,17 +95,28 @@ function appendPhoto(container, source, description) {
       return preview.url;
     });
   }
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'market-checklist-image-trigger'; button.hidden = true;
+  button.setAttribute('aria-label', `${description} 크게 보기`);
+  button.setAttribute('aria-haspopup', 'dialog');
   const image = document.createElement('img');
   image.className = 'market-checklist-image'; image.alt = description;
-  image.loading = 'lazy'; image.hidden = true;
-  container.append(image);
-  const show = url => { if (url) { image.src = url; image.hidden = false; } };
+  image.loading = 'lazy';
+  button.append(image); container.append(button);
+  button.addEventListener('click', () => {
+    $('photo-title').textContent = description;
+    originalPhoto.alt = description;
+    originalPhoto.src = image.src;
+    setOriginalSize(false);
+    photoViewer.showModal();
+  });
+  const show = url => { if (url) { image.src = url; button.hidden = false; } };
   if (preview.url) show(preview.url);
   else preview.download.then(show).catch(() => {
     if (photoPreviews.get(source) === preview) photoPreviews.delete(source);
     const status = document.createElement('p');
     status.className = 'market-checklist-image-status'; status.textContent = '이미지를 불러오지 못했어요.';
-    image.replaceWith(status);
+    button.replaceWith(status);
   });
 }
 
@@ -279,6 +299,7 @@ async function sync(force = false) {
     && document.body.dataset.view === 'calendar' && !document.getElementById('schedule-notebook').hidden;
   panel.hidden = !visible;
   const selected = window.journalCalendar?.range().selected;
+  if (photoViewer.open && (!visible || day !== selected)) photoViewer.close();
   if (!visible || !selected || writing || (day === selected && (!force || loading))) return;
   const token = ++epoch;
   day = selected; state = null; loading = true; failure = photoError = '';
@@ -405,6 +426,13 @@ $('retry').addEventListener('click', () => {
   drafts.delete(day);
   sync(true);
 });
+$('photo-size').addEventListener('click', () => setOriginalSize(!photoViewport.classList.contains('original-size')));
+$('photo-close').addEventListener('click', () => photoViewer.close());
+photoViewer.addEventListener('close', () => {
+  if (photoViewer.open) return;
+  originalPhoto.removeAttribute('src');
+  prunePhotoPreviews();
+});
 window.addEventListener('journal-calendar-range', () => sync());
 window.addEventListener('journal-view', () => sync());
 document.getElementById('refresh-records').addEventListener('click', () => sync(!draft()));
@@ -418,6 +446,7 @@ new MutationObserver(() => sync()).observe(document.body, {
 
 function account(nextId) {
   if (nextId !== userId) {
+    if (photoViewer.open) photoViewer.close();
     userId = nextId; epoch++; drafts.clear();
     day = state = null; loading = writing = false; failure = photoError = '';
     render();
