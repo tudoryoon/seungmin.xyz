@@ -12,6 +12,7 @@ alter table public.weekly_research_checks
   add constraint weekly_research_checks_source_check check (source in (
     'tosoha1', 'mer', 'engineerinvestor', 'trendforce', 'semianalysis',
     'unrealtech', 'bizcafe', 'ai-frontier-korea', 'arbty',
+    'normaltic', 'asianometry', 'invest-like-the-best',
     'x-frontier-labs', 'x-semianalysis', 'x-jukan', 'x-minervini', 'x-shortbear', 'x-citrini'
   ));
 alter table public.weekly_research_checks enable row level security;

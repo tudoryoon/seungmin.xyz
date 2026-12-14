@@ -10,7 +10,10 @@ const sections = [
     ['unrealtech', '안될공학', 'https://www.youtube.com/@unrealtech'],
     ['bizcafe', '비즈까페', 'https://www.youtube.com/@B_ZCF'],
     ['ai-frontier-korea', 'AI Frontier Korea (노정석)', 'https://www.youtube.com/channel/UCz-BiVywYdO6iXhjXkw_Kgw'],
-    ['arbty', 'ARBTY | 아비트라리', 'https://www.youtube.com/channel/UCewdTkbDLVDfrKFeRE00i5A']
+    ['arbty', 'ARBTY | 아비트라리', 'https://www.youtube.com/channel/UCewdTkbDLVDfrKFeRE00i5A'],
+    ['normaltic', 'Normaltic Place', 'https://www.youtube.com/channel/UCGfK2k6fq4S9agJ82GG86cg'],
+    ['asianometry', 'Asianometry (영어공부용)', 'https://www.youtube.com/channel/UC1LpsuAUaKoMzzJSEt5WImw'],
+    ['invest-like-the-best', 'Invest Like the Best (영어공부용)', 'https://www.youtube.com/channel/UCpQBb0fToph3jrDulwz1iUQ']
   ]],
   ['X 확인', [
     ['x-frontier-labs', '프론티어랩 수장', [

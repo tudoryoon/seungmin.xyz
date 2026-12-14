@@ -72,9 +72,9 @@ try {
   win.eval(await readFile(new URL('../weekly-checklist.js',import.meta.url),'utf8'));
   assert.equal($('weekly-checklist').hidden,true);
   $('schedule-notebook').hidden = false; body.dataset.scheduleMode = 'notebook';
-  await waitFor(()=>$('weekly-checklist-count').textContent==='0 / 15');
+  await waitFor(()=>$('weekly-checklist-count').textContent==='0 / 18');
   const sources = $('weekly-checklist-sources');
-  assert.deepEqual([...sources.querySelectorAll('ul')].map(list=>list.children.length),[5,4,6]);
+  assert.deepEqual([...sources.querySelectorAll('ul')].map(list=>list.children.length),[5,7,6]);
   const xList = sources.lastElementChild;
   assert.equal(xList.previousElementSibling.textContent,'X 확인');
   assert.equal(xList.querySelectorAll('a[href^="https://x.com/"]').length,10);
@@ -82,14 +82,19 @@ try {
   assert.ok([...sources.querySelectorAll('a')].every(link=>link.href.startsWith('https://') && link.target==='_blank'));
   const arbty = sources.querySelector('input[aria-label="ARBTY | 아비트라리 확인"]');
   arbty.click();
-  await waitFor(()=>$('weekly-checklist-count').textContent==='1 / 15');
+  await waitFor(()=>$('weekly-checklist-count').textContent==='1 / 18');
+  for (const name of ['Normaltic Place', 'Asianometry (영어공부용)', 'Invest Like the Best (영어공부용)']) {
+    const box = sources.querySelector(`input[aria-label="${name} 확인"]`);
+    box.click();
+    await waitFor(()=>!box.disabled && box.checked);
+  }
   for (const box of xList.querySelectorAll('input')) {
     box.click();
     await waitFor(()=>!box.disabled && box.checked);
   }
   $('refresh-records').click();
   await waitFor(()=>$('weekly-checklist').getAttribute('aria-busy')==='false');
-  assert.equal($('weekly-checklist-count').textContent,'7 / 15');
+  assert.equal($('weekly-checklist-count').textContent,'10 / 18');
   assert.equal(sources.querySelector('input[aria-label="Semianalysis 확인"]').checked,false);
   assert.equal(xList.querySelectorAll('input:checked').length,6);
   assert.equal(arbty.checked,true);
