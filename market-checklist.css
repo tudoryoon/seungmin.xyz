@@ -147,6 +147,8 @@ body:has(#market-checklist-photo-viewer[open]) { overflow: hidden; }
 .weekly-check-label input { appearance: auto; width: 17px; height: 17px; min-height: 0; margin: 0; padding: 0; accent-color: #a6cead; }
 .weekly-source { min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
 .weekly-source a { color: #e1ebe2; text-underline-offset: 3px; line-height: 1.45; }
+.weekly-profiles { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 5px; }
+.weekly-profiles a { padding: 5px 0; color: #b9cabd; font-size: 12px; }
 .weekly-source p, #weekly-checklist-status { margin: 3px 0 0; color: #adbfaf; font-size: 11px; line-height: 1.45; }
 #weekly-checklist-status:empty { display: none; }
 #weekly-checklist-retry { margin-top: 8px; font-size: 12px; padding: 6px 9px; min-height: 34px; }

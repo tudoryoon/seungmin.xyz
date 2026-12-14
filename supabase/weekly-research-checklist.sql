@@ -3,13 +3,17 @@ begin;
 create table if not exists public.weekly_research_checks (
   user_id uuid not null references auth.users(id) on delete cascade,
   week_start date not null check (extract(isodow from week_start) = 1),
-  source text not null check (source in (
-    'tosoha1', 'mer', 'engineerinvestor', 'trendforce', 'semianalysis',
-    'unrealtech', 'bizcafe', 'ai-frontier-korea', 'arbty'
-  )),
+  source text not null,
   checked boolean not null,
   primary key (user_id, week_start, source)
 );
+alter table public.weekly_research_checks
+  drop constraint if exists weekly_research_checks_source_check,
+  add constraint weekly_research_checks_source_check check (source in (
+    'tosoha1', 'mer', 'engineerinvestor', 'trendforce', 'semianalysis',
+    'unrealtech', 'bizcafe', 'ai-frontier-korea', 'arbty',
+    'x-frontier-labs', 'x-semianalysis', 'x-jukan', 'x-minervini', 'x-shortbear', 'x-citrini'
+  ));
 alter table public.weekly_research_checks enable row level security;
 revoke all on public.weekly_research_checks from public, anon, authenticated;
 

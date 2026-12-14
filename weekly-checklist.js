@@ -11,6 +11,20 @@ const sections = [
     ['bizcafe', '비즈까페', 'https://www.youtube.com/@B_ZCF'],
     ['ai-frontier-korea', 'AI Frontier Korea (노정석)', 'https://www.youtube.com/channel/UCz-BiVywYdO6iXhjXkw_Kgw'],
     ['arbty', 'ARBTY | 아비트라리', 'https://www.youtube.com/channel/UCewdTkbDLVDfrKFeRE00i5A']
+  ]],
+  ['X 확인', [
+    ['x-frontier-labs', '프론티어랩 수장', [
+      ['일론 머스크', 'https://x.com/elonmusk'],
+      ['다리오 아모데이', 'https://x.com/DarioAmodei'],
+      ['샘 알트먼', 'https://x.com/sama'],
+      ['데미스 하사비스', 'https://x.com/demishassabis'],
+      ['알렉산더 왕', 'https://x.com/alexandr_wang']
+    ]],
+    ['x-semianalysis', 'SemiAnalysis', 'https://x.com/SemiAnalysis_'],
+    ['x-jukan', '주칸', 'https://x.com/jukan05'],
+    ['x-minervini', '미너비니', 'https://x.com/markminervini'],
+    ['x-shortbear', '숏베어', 'https://x.com/TheShortBear'],
+    ['x-citrini', 'Citrini Research', 'https://x.com/citrini']
   ]]
 ];
 
@@ -21,23 +35,38 @@ let userId, state, epoch = 0, timer;
 let busy = false, error = '', visible = false;
 let recovery = location.hash.includes('type=recovery') || new URLSearchParams(location.search).get('recovery') === '1';
 
-for (const [name, sources] of sections) {
+function sourceLink(name, url) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = name;
+  return link;
+}
+
+for (const [section, sources] of sections) {
   const title = document.createElement('h3'), list = document.createElement('ul');
-  title.textContent = name;
-  for (const [id, name, url, description] of sources) {
+  title.textContent = section;
+  for (const [id, name, destination, description] of sources) {
     const row = document.createElement('li'), label = document.createElement('label'), checkbox = document.createElement('input');
-    const source = document.createElement('div'), link = document.createElement('a');
+    const source = document.createElement('div');
     label.className = 'weekly-check-label';
     checkbox.type = 'checkbox';
-    checkbox.setAttribute('aria-label', name + ' 확인');
+    checkbox.setAttribute('aria-label', name + (section === 'X 확인' ? ' X 확인' : ' 확인'));
     checkbox.addEventListener('change', () => {
       if (!state || busy || error || !visible) return;
       load({p_week_start:state.week_start,p_source:id,p_checked:checkbox.checked});
     });
     label.append(checkbox); boxes.set(id, checkbox);
     source.className = 'weekly-source';
-    link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = name;
-    source.append(link);
+    if (Array.isArray(destination)) {
+      const profiles = document.createElement('div');
+      profiles.className = 'weekly-profiles';
+      for (const [person, url] of destination) profiles.append(sourceLink(person, url));
+      source.append(name, profiles);
+    } else {
+      source.append(sourceLink(name, destination));
+    }
     if (description) {
       const detail = document.createElement('p'); detail.textContent = description; source.append(detail);
     }
