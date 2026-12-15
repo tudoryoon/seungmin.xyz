@@ -16,6 +16,14 @@
   font-size: 13px;
   color-scheme: dark;
 }
+.notebook-routine {
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #40554b;
+}
+.notebook-routine h3 { margin: 0; font-size: 13px; color: #b9d9c2; }
+.notebook-routine ol { margin: 4px 0 0; padding-left: 22px; line-height: 1.75; word-break: keep-all; }
+.notebook-routine ol + h3 { margin-top: 10px; }
 .market-checklist-heading, .market-checklist-actions {
   display: flex;
   align-items: center;
