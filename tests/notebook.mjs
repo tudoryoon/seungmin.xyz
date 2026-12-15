@@ -6,7 +6,9 @@ const $=id=>w.document.getElementById(id), pause=()=>new Promise(r=>setTimeout(r
 const until=async fn=>{for(let n=0;n<100&&!fn();n++)await pause();assert.ok(fn());};
 let played=0,paused=0,rejected=false,timer,reduce=false,scrolledTo=null;
 try {
-  w.document.write(await readFile(new URL('../test.html',import.meta.url),'utf8'));
+  const html=await readFile(new URL('../test.html',import.meta.url),'utf8');
+  const notebookScript=await readFile(new URL('../notebook.js',import.meta.url),'utf8');
+  w.document.write(html);
   w.lucide={createIcons(){}};
   $('notebook-audio').play=()=>{played++;return rejected?Promise.reject(Error('audio blocked')):Promise.resolve();};$('notebook-audio').pause=()=>paused++;
   w.HTMLElement.prototype.scrollIntoView=function(){scrolledTo=this;};
@@ -20,7 +22,7 @@ try {
   await until(()=>$('storage-status').textContent.includes('온라인 저장'));
   const agenda=w.document.querySelector('#calendar .day-agenda'),tasks=$('daily-panel');
   tasks.innerHTML='<input id="draft" value="keep draft">';tasks.hidden=false;
-  w.eval(await readFile(new URL('../notebook.js',import.meta.url),'utf8'));
+  w.eval(notebookScript);
   assert.equal($('schedule-notebook').hidden,true);
   assert.equal($('google-visibility').open,false,'mobile entry keeps filter list collapsed');
   $('google-visibility').open=true;
@@ -75,6 +77,40 @@ try {
   clickDate('2028-03-01');calendarVisible();
   $('notebook-mode').click();$('add-event').click();assert.ok($('editor').open);assert.equal($('record-date').value,'2028-03-01');$('editor').close();
   assert.deepEqual([...w.document.querySelectorAll('.schedule-views button')].map(button=>button.id),['calendar-mode','notebook-mode']);
+  $('notebook-tasks-tab').click();
+  $('notebook-tasks-slot').scrollTop=85;
+  w.dispatchEvent(new w.Event('pagehide'));
+  const key='journal-notebook-reload-v1', saved=w.sessionStorage.getItem(key);
+  assert.ok(saved);
+  for (const [navigation,id,ready,expected] of [
+    ['reload','owner',false,true], ['reload','owner',true,true],
+    ['navigate','owner',true,false], ['reload','other',true,false]
+  ]) {
+    const next=new Window({url:w.location.href,settings:{disableCSSFileLoading:true,disableJavaScriptFileLoading:true}});
+    try {
+      next.document.write(html);
+      next.document.body.dataset.view='calendar';
+      next.sessionStorage.setItem(key,saved);
+      let day='2028-03-03';
+      next.journalCalendar={range:()=>({selected:day}),selectDate:value=>{day=value;return true;}};
+      next.journalCloud={ready,user:ready?{id}:null};
+      next.Function('performance',notebookScript)({getEntriesByType:()=>[{type:navigation}]});
+      if (!ready) {
+        assert.equal(next.document.getElementById('schedule-notebook').hidden,true);
+        next.journalCloud={ready:true,user:{id}};
+        next.dispatchEvent(new next.Event('journal-account'));
+      }
+      assert.equal(next.document.getElementById('schedule-notebook').hidden,!expected);
+      assert.equal(day,expected?'2028-03-01':'2028-03-03');
+      assert.equal(next.document.getElementById('notebook-book').dataset.page,expected?'tasks':'agenda');
+      assert.equal(next.document.getElementById('notebook-tasks-slot').scrollTop,expected?85:0);
+      assert.equal(next.sessionStorage.getItem(key),null);
+    } finally {await next.happyDOM.close();}
+  }
+  $('calendar-mode').click();
+  w.dispatchEvent(new w.Event('pagehide'));
+  assert.equal(w.sessionStorage.getItem(key),null,'explicit calendar selection cancels notebook restore');
+  $('notebook-mode').click();
   w.journalCloud.user=null;w.dispatchEvent(new w.Event('journal-account'));await pause();assert.equal($('schedule-notebook').hidden,true);
   const sound=await readFile(new URL('../assets/audio/page-turn.wav',import.meta.url));assert.equal(sound.toString('ascii',0,4),'RIFF');assert.ok(sound.length>1000);
   console.log('PASS: first date click selects, repeat click/button opens notebook, focus and navigation resets, month/leap-year navigation, original views/drafts, bounded animation, real audio/mute/failure, keyboard/touch, picker validation, editor date and logout.');

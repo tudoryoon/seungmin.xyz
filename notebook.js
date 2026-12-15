@@ -80,6 +80,55 @@
       if (focus && active) tab.focus();
     }
   }
+  // The calendar and notebook share a URL. Only resume a reload in this tab.
+  const resumeKey = 'journal-notebook-reload-v1';
+  const panes = [notebook.querySelector('.notebook-checklists'), $('notebook-agenda-slot'), $('notebook-tasks-slot')];
+  window.addEventListener('pagehide', () => {
+    const owner = window.journalCloud?.user?.id;
+    try {
+      if (!opened || !owner || document.body.dataset.view !== 'calendar') {
+        sessionStorage.removeItem(resumeKey);
+        return;
+      }
+      sessionStorage.setItem(resumeKey, JSON.stringify({
+        owner, day:selection(), page:book.dataset.page, top:window.scrollY,
+        offsets:panes.map(element => element.scrollTop)
+      }));
+    } catch { /* Storage may be disabled. */ }
+  });
+  function restorePosition(saved) {
+    // Lists can grow after authentication. Stop adjusting as soon as the user takes over.
+    const controller = new AbortController();
+    const {signal} = controller;
+    const apply = () => {
+      if (!opened || selection() !== saved.day || document.body.dataset.view !== 'calendar') return;
+      window.scrollTo({top:saved.top, behavior:'instant'});
+      panes.forEach((pane, index) => { pane.scrollTop = saved.offsets[index]; });
+    };
+    const observer = new ResizeObserver(apply);
+    for (const element of [document.body, agenda, tasks, ...panes[0].children]) observer.observe(element);
+    const stop = () => { observer.disconnect(); controller.abort(); };
+    for (const type of ['wheel','touchstart','pointerdown','keydown','pagehide','journal-view','journal-account']) {
+      window.addEventListener(type, stop, {signal, capture:true, passive:true});
+    }
+    window.addEventListener('pageshow', apply, {signal, once:true});
+    window.setTimeout(stop, 5000);
+    apply();
+  }
+  function resumeNotebook() {
+    let saved;
+    try {
+      const raw = sessionStorage.getItem(resumeKey);
+      sessionStorage.removeItem(resumeKey);
+      if (!raw || performance.getEntriesByType('navigation')[0]?.type !== 'reload') return;
+      saved = JSON.parse(raw);
+    } catch { return; }
+    if (!saved?.owner || saved.owner !== window.journalCloud?.user?.id || document.body.dataset.view !== 'calendar') return;
+    if (!window.journalCalendar.selectDate(saved.day)) return;
+    page(saved.page === 'tasks' ? 'tasks' : 'agenda');
+    show(true);
+    if (Number.isFinite(saved.top) && Array.isArray(saved.offsets)) restorePosition(saved);
+  }
   $('calendar-mode').addEventListener('click', () => show(false, true));
   $('notebook-calendar').addEventListener('click', () => show(false, true));
   $('notebook-mode').addEventListener('click', () => show(true, true));
@@ -128,4 +177,6 @@
   window.addEventListener('journal-account', () => { gridSelection = null; if (!window.journalCloud?.user) { show(false); audio?.pause(); } });
   window.addEventListener('journal-view', event => { if (event.detail !== 'calendar') { gridSelection = null; audio.pause(); } });
   soundState(); sync();
+  if (window.journalCloud?.ready) resumeNotebook();
+  else window.addEventListener('journal-account', resumeNotebook, {once:true});
 })();
