@@ -14,6 +14,14 @@ revoke all on public.daily_market_checklists from public, anon, authenticated;
 
 alter table public.daily_market_checklists add column if not exists image_path text;
 
+create table if not exists public.notebook_routines (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  morning text[] not null,
+  afternoon text[] not null
+);
+alter table public.notebook_routines enable row level security;
+revoke all on public.notebook_routines from public, anon, authenticated;
+
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values ('market-checklist-images','market-checklist-images',false,5242880,
   array['image/jpeg','image/png','image/webp','image/gif','image/avif'])
@@ -160,6 +168,8 @@ begin
   end if;
 
   return jsonb_build_object('day',p_day,'today',v_today,'revision',coalesce(v_row.revision,0),
+    'routine',(select jsonb_build_object('morning',morning,'afternoon',afternoon)
+      from public.notebook_routines where user_id=v_user),
     'items',coalesce(v_row.items,v_items),'comment',coalesce(v_row.comment,''),'image_path',v_row.image_path);
 end;
 $$;

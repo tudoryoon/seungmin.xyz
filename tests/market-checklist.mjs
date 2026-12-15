@@ -101,6 +101,10 @@ try {
   assert.deepEqual((await read('2026-12-05')).items,[],'a deliberately empty template stays empty after skipped days and redeployment');
   await db.exec('reset role; set role anon');
   await assert.rejects(read(firstDay), error => error.code === '42501');
+  await db.exec(`reset role; insert into public.notebook_routines values ('${other}',array['아침 루틴'],array['오후 루틴'])`);
+  await account(owner);
+  assert.equal((await read('2026-12-05')).routine,null);
+  await assert.rejects(db.query('select * from public.notebook_routines'),error=>error.code==='42501');
   await account(other);
   const {Window} = await import(process.env.DOM_MODULE || 'happy-dom');
   const window = new Window({url:'https://seungmin.xyz/test#calendar',settings:{disableCSSFileLoading:true,disableJavaScriptFileLoading:true}});
@@ -147,6 +151,8 @@ try {
     $('schedule-notebook').hidden = false;
     window.document.body.dataset.scheduleMode = 'notebook';
     await until(() => $('market-checklist-count').textContent === '0 / 8');
+    assert.equal($('market-checklist-morning').textContent,'아침 루틴');
+    assert.equal($('market-checklist-afternoon').textContent,'오후 루틴');
     $('market-checklist-note').value = '관찰 메모';
     $('market-checklist-note').dispatchEvent(new window.Event('input'));
     $('market-checklist-items').querySelector('input').click();
@@ -236,6 +242,7 @@ try {
     assert.ok([...$('market-checklist-items').querySelectorAll('[data-edit-item-note]')].every(button => button.textContent === '+ 코멘트'));
     authChanged('SIGNED_OUT', null);
     await until(() => $('market-checklist').hidden);
+    assert.equal($('market-checklist-morning').textContent,'');
     assert.equal($('market-checklist-items').children.length,0);
   } finally { await window.happyDOM.close(); }
   console.log('PASS: daily market checklist defaults, edits, KST rollover, dated history, conflicts and access control.');

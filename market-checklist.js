@@ -242,6 +242,15 @@ function renderItemNote(row, item) {
 function render() {
   const pending = draft();
   const items = pending?.items || state?.items || [];
+  $('routine').hidden = !state?.routine;
+  for (const period of ['morning', 'afternoon']) {
+    const titles = state?.routine?.[period] || [];
+    $(period).replaceChildren(...titles.map(title => {
+      const item = document.createElement('li');
+      item.textContent = title;
+      return item;
+    }));
+  }
   $('count').textContent = state ? `${items.filter(item => item.checked).length} / ${items.length}` : '';
   $('items').replaceChildren(...items.map((item, index) => {
     const row = document.createElement('li');
