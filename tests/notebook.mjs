@@ -37,6 +37,7 @@ try {
   w.journalCalendar.render();calendarVisible();
   clickDate('2026-09-30');
   assert.equal($('schedule-notebook').hidden,false);assert.equal($('calendar-workspace').hidden,true);
+  assert.equal(w.location.hash,'#note','repeat date selection has its own URL');
   assert.equal($('google-visibility').open,false,'notebook temporarily collapses expanded filters');
   assert.equal(agenda.parentElement,$('notebook-agenda-slot'));assert.equal(tasks.parentElement,$('notebook-tasks-slot'));
   assert.equal(played,0,'opening or loading is silent');
@@ -60,11 +61,13 @@ try {
   w.journalCalendar.selectDate('2028-02-28');reduce=true;$('notebook-next').click();assert.equal(w.journalCalendar.range().selected,'2028-02-29');assert.equal($('notebook-book').dataset.turn,undefined);
   $('notebook-next').click();assert.equal(w.journalCalendar.range().selected,'2028-03-01');
   $('calendar-mode').click();assert.equal(agenda.closest('#calendar-workspace'),$('calendar-workspace'));assert.equal(tasks.parentElement,$('calendar-workspace'));assert.equal($('draft').value,'keep draft');
+  assert.equal(w.location.hash,'#calendar');
   assert.equal(scrolledTo,$('calendar-month'),'calendar mode returns the actual month to the viewport');
   assert.equal($('google-visibility').open,true,'return preserves the user-expanded filter state');
   clickDate('2028-03-01');calendarVisible();
   clickDate('2028-03-01');assert.equal($('schedule-notebook').hidden,false,'repeat selection opens the notebook');
   $('notebook-calendar').click();calendarVisible();
+  assert.equal(w.location.hash,'#calendar');
   assert.equal(scrolledTo,$('calendar-month'),'notebook back button reveals the month, not the toolbar above it');
   clickDate('2028-03-01');calendarVisible();
   $('next').click();$('previous').click();clickDate('2028-03-01');calendarVisible();
@@ -76,31 +79,45 @@ try {
   await until(()=>$('storage-status').textContent.includes('온라인 저장'));
   clickDate('2028-03-01');calendarVisible();
   $('notebook-mode').click();$('add-event').click();assert.ok($('editor').open);assert.equal($('record-date').value,'2028-03-01');$('editor').close();
+  assert.equal(w.location.hash,'#note');
+  const length=w.history.length;
+  $('notebook-mode').click();
+  assert.equal(w.history.length,length,'reselecting the active mode does not add history');
+  const visit=hash=>{w.location.hash=hash;w.dispatchEvent(new w.Event('hashchange'));};
+  visit('#calendar');calendarVisible();
+  visit('#note');assert.equal($('schedule-notebook').hidden,false);
+  assert.equal(w.journalCalendar.range().selected,'2028-03-01');
+  assert.equal($('draft').value,'keep draft');
+  visit('#connections');assert.equal($('connections').hidden,false);
+  visit('#note');assert.equal($('calendar').hidden,false);assert.equal($('schedule-notebook').hidden,false);
+  assert.match(w.document.title,/노트/);
   assert.deepEqual([...w.document.querySelectorAll('.schedule-views button')].map(button=>button.id),['calendar-mode','notebook-mode']);
   $('notebook-tasks-tab').click();
   $('notebook-tasks-slot').scrollTop=85;
   w.dispatchEvent(new w.Event('pagehide'));
   const key='journal-notebook-reload-v1', saved=w.sessionStorage.getItem(key);
   assert.ok(saved);
-  for (const [navigation,id,ready,expected] of [
-    ['reload','owner',false,true], ['reload','owner',true,true],
-    ['navigate','owner',true,false], ['reload','other',true,false]
+  for (const [hash,navigation,id,ready,expected,stored=saved] of [
+    ['#note','reload','owner',false,true], ['#note','reload','owner',true,true],
+    ['#note','navigate','owner',true,false], ['#note','reload','other',true,false],
+    ['#calendar','reload','owner',true,false], ['#note','reload','owner',true,false,null]
   ]) {
-    const next=new Window({url:w.location.href,settings:{disableCSSFileLoading:true,disableJavaScriptFileLoading:true}});
+    const next=new Window({url:new URL(hash,w.location.href).href,settings:{disableCSSFileLoading:true,disableJavaScriptFileLoading:true}});
     try {
       next.document.write(html);
       next.document.body.dataset.view='calendar';
-      next.sessionStorage.setItem(key,saved);
+      if (stored) next.sessionStorage.setItem(key,stored);
       let day='2028-03-03';
       next.journalCalendar={range:()=>({selected:day}),selectDate:value=>{day=value;return true;}};
       next.journalCloud={ready,user:ready?{id}:null};
       next.Function('performance',notebookScript)({getEntriesByType:()=>[{type:navigation}]});
       if (!ready) {
         assert.equal(next.document.getElementById('schedule-notebook').hidden,true);
+        assert.equal(day,'2028-03-03','account-specific date waits for authentication');
         next.journalCloud={ready:true,user:{id}};
         next.dispatchEvent(new next.Event('journal-account'));
       }
-      assert.equal(next.document.getElementById('schedule-notebook').hidden,!expected);
+      assert.equal(next.document.getElementById('schedule-notebook').hidden,hash!=='#note','URL selects the mode independently of saved position');
       assert.equal(day,expected?'2028-03-01':'2028-03-03');
       assert.equal(next.document.getElementById('notebook-book').dataset.page,expected?'tasks':'agenda');
       assert.equal(next.document.getElementById('notebook-tasks-slot').scrollTop,expected?85:0);
@@ -113,5 +130,5 @@ try {
   $('notebook-mode').click();
   w.journalCloud.user=null;w.dispatchEvent(new w.Event('journal-account'));await pause();assert.equal($('schedule-notebook').hidden,true);
   const sound=await readFile(new URL('../assets/audio/page-turn.wav',import.meta.url));assert.equal(sound.toString('ascii',0,4),'RIFF');assert.ok(sound.length>1000);
-  console.log('PASS: first date click selects, repeat click/button opens notebook, focus and navigation resets, month/leap-year navigation, original views/drafts, bounded animation, real audio/mute/failure, keyboard/touch, picker validation, editor date and logout.');
+  console.log('PASS: distinct calendar and note URLs, direct entry, reload, account isolation, date selection, focus, drafts, audio, keyboard/touch, picker validation, editor date and logout.');
 } finally {await w.happyDOM.close();}

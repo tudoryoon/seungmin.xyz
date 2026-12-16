@@ -80,7 +80,19 @@
       if (focus && active) tab.focus();
     }
   }
-  // The calendar and notebook share a URL. Only resume a reload in this tab.
+  function syncRoute(focus = false) {
+    if (document.body.dataset.view !== 'calendar' || !window.journalCloud?.user) return;
+    const note = location.hash === '#note';
+    document.title = note ? '노트 · 일정관리' : '일정관리';
+    if (note !== opened || focus) show(note, focus);
+  }
+  function navigate(hash) {
+    // Use pushState so the #calendar anchor doesn't override the selected month's scroll position.
+    if (location.hash !== hash) history.pushState(null, '', hash);
+    syncRoute(true);
+  }
+  window.addEventListener('hashchange', () => syncRoute());
+  // The URL selects the view. Storage only restores the owner's position on reload.
   const resumeKey = 'journal-notebook-reload-v1';
   const panes = [notebook.querySelector('.notebook-checklists'), $('notebook-agenda-slot'), $('notebook-tasks-slot')];
   window.addEventListener('pagehide', () => {
@@ -108,7 +120,7 @@
     const observer = new ResizeObserver(apply);
     for (const element of [document.body, agenda, tasks, ...panes[0].children]) observer.observe(element);
     const stop = () => { observer.disconnect(); controller.abort(); };
-    for (const type of ['wheel','touchstart','pointerdown','keydown','pagehide','journal-view','journal-account']) {
+    for (const type of ['wheel','touchstart','pointerdown','keydown','pagehide','hashchange','journal-view','journal-account']) {
       window.addEventListener(type, stop, {signal, capture:true, passive:true});
     }
     window.addEventListener('pageshow', apply, {signal, once:true});
@@ -120,20 +132,19 @@
     try {
       const raw = sessionStorage.getItem(resumeKey);
       sessionStorage.removeItem(resumeKey);
-      if (!raw || performance.getEntriesByType('navigation')[0]?.type !== 'reload') return;
+      if (!opened || location.hash !== '#note' || !raw || performance.getEntriesByType('navigation')[0]?.type !== 'reload') return;
       saved = JSON.parse(raw);
     } catch { return; }
     if (!saved?.owner || saved.owner !== window.journalCloud?.user?.id || document.body.dataset.view !== 'calendar') return;
     if (!window.journalCalendar.selectDate(saved.day)) return;
     page(saved.page === 'tasks' ? 'tasks' : 'agenda');
-    show(true);
     if (Number.isFinite(saved.top) && Array.isArray(saved.offsets)) restorePosition(saved);
   }
-  $('calendar-mode').addEventListener('click', () => show(false, true));
-  $('notebook-calendar').addEventListener('click', () => show(false, true));
-  $('notebook-mode').addEventListener('click', () => show(true, true));
+  $('calendar-mode').addEventListener('click', () => navigate('#calendar'));
+  $('notebook-calendar').addEventListener('click', () => navigate('#calendar'));
+  $('notebook-mode').addEventListener('click', () => navigate('#note'));
   window.addEventListener('journal-date-select', event => {
-    if (gridSelection === event.detail) show(true, true);
+    if (gridSelection === event.detail) navigate('#note');
     else gridSelection = event.detail;
   });
   window.addEventListener('journal-calendar-range', () => {
@@ -174,9 +185,13 @@
     if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy)*1.6) turn(dx < 0 ? 1 : -1);
   });
   book.addEventListener('pointercancel', () => { touch = null; });
-  window.addEventListener('journal-account', () => { gridSelection = null; if (!window.journalCloud?.user) { show(false); audio?.pause(); } });
+  window.addEventListener('journal-account', () => {
+    gridSelection = null;
+    if (window.journalCloud?.user) syncRoute();
+    else { show(false); audio?.pause(); }
+  });
   window.addEventListener('journal-view', event => { if (event.detail !== 'calendar') { gridSelection = null; audio.pause(); } });
-  soundState(); sync();
+  soundState(); sync(); syncRoute();
   if (window.journalCloud?.ready) resumeNotebook();
   else window.addEventListener('journal-account', resumeNotebook, {once:true});
 })();

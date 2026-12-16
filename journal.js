@@ -26,7 +26,10 @@ const allRecords = () => records || [];
 const workout = window.createWorkoutJournal({getRecords:() => records, row:recordRow, onChange:render});
 function selectView() {
   const requested = location.hash.slice(1);
-  const view = requested === 'projects' ? 'library' : ['calendar','workout','library','connections'].includes(requested) ? requested : 'calendar';
+  const view = requested === 'projects' ? 'library' : requested === 'note' ? 'calendar' :
+    ['calendar','workout','library','connections'].includes(requested) ? requested : 'calendar';
+  // Both schedule routes use the same records. Keep editors and pending loads intact.
+  if (view === 'calendar' && document.body.dataset.view === 'calendar') return;
   if (requested === 'projects') history.replaceState(null, '', location.pathname + location.search + '#library');
   document.querySelectorAll('.view').forEach(section => { section.hidden = section.id !== view; });
   document.body.dataset.view = view;
