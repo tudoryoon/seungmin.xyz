@@ -26,52 +26,64 @@ body[data-stage=map] .realm-header { background: none; }
   top:calc(12px + var(--safe-top,0px));
   left:50%;
   transform:translateX(-50%);
-  width:min(416px,calc(100% - 340px));
-  padding:0 8px 6px;
-  background:#071419df;
+  width:min(760px,calc(100% - 340px));
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:10px 24px;
+  padding:12px 20px 10px;
+  background:#071419ed;
   border:1px solid #a0d7be47;
   border-radius:6px;
   color:#dce9e4;
   font-variant-numeric:tabular-nums;
 }
-body:not([data-stage=map]) #level-history { display:none; }
-.level-toolbar {display:flex;align-items:center;justify-content:space-between}
-.level-toolbar button {display:grid;place-items:center;min-height:32px;width:32px;padding:0;color:#b7ebd5}
-.level-toolbar button:disabled {opacity:.26;cursor:default}
-.level-toolbar svg {width:16px;height:16px}
-#level-readout {display:flex;align-items:baseline;gap:10px;font-size:12px;white-space:nowrap}
-#level-readout strong {font-size:15px;color:#bcf3db}
-#level-readout span {color:#eed398}
-.level-plot {position:relative;--plot-height:36px}
-.level-plot>svg {position:absolute;inset:0;width:100%;height:var(--plot-height);pointer-events:none;stroke:#a9e2ce;stroke-width:1.6}
-#level-days {display:grid;grid-template-columns:repeat(7,1fr)}
-#level-days button {
-  position:relative;display:block;min-width:0;min-height:0;padding:var(--plot-height) 0 0;
-  font-size:11px;line-height:18px;color:#b2c5c0;text-align:center;
+body:not([data-stage=map]) #level-history, #level-history[hidden] {display:none}
+#level-readout {display:flex;align-items:baseline;gap:10px;font-size:12px;white-space:nowrap;color:#c2d5d1}
+#level-readout strong {font-size:16px;color:#bcf3db}
+#level-readout span,.level-rule b {color:#eed398}
+.level-rule {
+  grid-column:2;grid-row:1/3;align-self:center;
+  display:grid;gap:5px;padding:10px 0 10px 20px;border-left:1px solid #96bea842;
+  font-size:13px;line-height:1.45;color:#c7d6d0;
 }
-#level-days button::before {
-  content:"";position:absolute;top:calc(var(--point) * var(--plot-height));left:50%;transform:translate(-50%,-50%);
-  width:6px;height:6px;background:#acdcca;border:1px solid #101e20;border-radius:50%;
+.level-rule strong {color:#f0f5ed;font-weight:600;margin-bottom:3px}
+.level-figure {min-width:0;padding:5px 5px 22px 30px}
+#level-plot {
+  position:relative;height:clamp(62px,10svh,104px);
+  border-left:1px solid #79948c;border-bottom:1px solid #79948c;
 }
-#level-days button.gained::before {background:#eed398;width:8px;height:8px}
-#level-days button[aria-pressed=true] {color:#fff}
-#level-days button[aria-pressed=true]::before {box-shadow:0 0 0 2px #101e20,0 0 0 3px #d4e8dc}
+#level-plot svg {position:absolute;inset:0;width:100%;height:100%;overflow:visible;stroke:#a9e2ce;stroke-width:2}
+#level-x span,#level-y span {position:absolute;font-size:11px;line-height:14px;color:#bfcec9;white-space:nowrap}
+#level-y span {width:100%;text-align:right;transform:translate(-100%,-50%);padding-right:7px;pointer-events:none}
+#level-y span::after {content:"";position:absolute;left:100%;top:50%;width:100%;border-top:1px dashed #aecdb52e}
+#level-x span {top:calc(100% + 6px);transform:translateX(-50%)}
+#level-x span:first-child {transform:none}
+#level-x span:last-child:not(:first-child) {transform:translateX(-100%)}
+#level-cursor {position:absolute;left:var(--day);top:var(--height);width:9px;height:9px;transform:translate(-50%,-50%);border-radius:50%;background:#eed398;box-shadow:0 0 0 2px #101e20}
+#level-day {position:absolute;inset:-6px 0;width:100%;height:calc(100% + 12px);appearance:none;opacity:0;margin:0;padding:0;cursor:crosshair}
+#level-day::-webkit-slider-thumb {-webkit-appearance:none;width:1px}
+#level-day::-moz-range-thumb {width:1px;border:0}
+#level-plot:focus-within {outline:1px solid #eed398;outline-offset:5px}
 @media(max-width:760px){
-  body[data-stage=map] .realm-header {padding-inline:max(10px,var(--safe-left)) max(10px,var(--safe-right))}
-  body[data-stage=map] .header-actions {gap:6px}
+  body[data-stage=map] .realm-header {padding:calc(6px + var(--safe-top)) max(10px,var(--safe-right)) 0 max(10px,var(--safe-left))}
+  body[data-stage=map] .header-actions {gap:6px;position:relative}
+  body[data-stage=map] #home-link {position:relative;z-index:1}
+  body[data-stage=map]:has(#level-history:not([hidden])) #map-title {clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   #level-history {
-    left:max(60px,calc(var(--safe-left) + 50px));right:max(110px,calc(var(--safe-right) + 100px));
-    top:calc(5px + var(--safe-top));width:auto;max-width:400px;margin:auto;transform:none;padding:0 3px 3px;
+    top:calc(4px + var(--safe-top));width:calc(100% - 16px);padding:0 9px 6px;
+    gap:5px 12px;grid-template-columns:minmax(0,1fr) 118px;
   }
-  .level-plot {--plot-height:30px}
-  #level-readout {font-size:11px;gap:5px}
+  #level-readout {grid-column:1/3;align-items:center;justify-content:center;height:44px;padding:0 98px 0 48px;font-size:11px;gap:5px}
   #level-readout strong {font-size:13px}
-  .level-toolbar button {width:26px;min-height:30px}
+  .level-rule {grid-row:2;padding:0 0 0 9px;gap:2px;font-size:11px}
+  .level-figure {padding:4px 3px 18px 21px}
+  #level-plot {height:clamp(36px,6svh,64px)}
+  #level-y span,#level-x span {font-size:10px}
 }
-@media(max-width:360px){
-  #level-readout {font-size:10px;gap:3px}
-  #level-readout strong {font-size:11px}
-  .level-toolbar button {width:22px}
+@media(max-height:680px) and (max-aspect-ratio:1/1), (max-height:490px) {
+  #level-history {padding-bottom:3px;row-gap:0}
+  #level-plot {height:32px}
+  .level-rule {font-size:10px;gap:1px}
 }
 #map-title {
   position: absolute;

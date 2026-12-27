@@ -23,10 +23,10 @@ const browser = await playwright[engine].launch({headless:true,...(engine==='chr
 const errors = [], failed = [];
 const user = {id:'00000000-0000-4000-8000-000000000001',email:'map@example.com',aud:'authenticated',role:'authenticated',
   app_metadata:{provider:'email'},user_metadata:{realm_profile:{version:1,name:'승민',age:31,gender:'unspecified',mbti:'',blood:''},
-    realm_avatar:parseAvatar('은빛 긴 머리에 청록색 도포를 입은 도사. 지팡이.')},created_at:new Date().toISOString()};
+    realm_avatar:parseAvatar('은빛 긴 머리에 청록색 도포를 입은 도사. 지팡이.')},created_at:'2026-09-09T15:00:00Z'};
 const session = {access_token:['eyJhbGciOiJIUzI1NiJ9',Buffer.from(JSON.stringify({sub:user.id,exp:Math.floor(Date.now()/1000)+3600,role:'authenticated'})).toString('base64url'),'sig'].join('.'),refresh_token:'test-refresh',expires_in:3600,token_type:'bearer',user};
 async function setup(viewport) {
-  const context = await browser.newContext({viewport});
+  const context = await browser.newContext({viewport,hasTouch:viewport.width<760});
   const page = await context.newPage();
   page.on('pageerror',error => errors.push(error.message));
   page.on('response',r => { if(r.url().startsWith(base) && r.status() >= 400) failed.push(r.url()); });
@@ -61,12 +61,21 @@ async function checkLayout(page, name) {
   await page.locator('.dungeon-art img').evaluate(async image => { await image.decode(); await new Promise(requestAnimationFrame); });
   const viewport=page.viewportSize();
   await page.locator('#level-history').waitFor({state:'visible'});
-  const graph=await page.locator('#level-history').boundingBox();
-  assert.equal(await page.locator('#level-days button').count(),7);
-  assert.equal(await page.locator('#level-days .gained').count(),3);
+  // On narrow screens, header controls share the backdrop but not the chart content.
+  const graphs=await page.locator('#level-history').evaluate(el=>{
+    const range=document.createRange();
+    range.selectNodeContents(el.querySelector('#level-readout'));
+    return [range.getBoundingClientRect(), ...Array.from(el.querySelectorAll('.level-figure,.level-rule'),n=>n.getBoundingClientRect())].map(r=>r.toJSON());
+  });
+  assert.equal(await page.locator('#level-day').getAttribute('max'),'108');
+  assert.equal(await page.locator('#level-y span').last().textContent(),'5');
+  assert.equal(await page.locator('#level-x span').first().textContent(),'09.10');
+  assert.equal(await page.locator('#level-x span').last().textContent(),'12.27');
+  assert.ok((await page.locator('#level-line').getAttribute('d')).endsWith('V0 H1000'));
+  assert.ok(await page.locator('.level-rule').isVisible());
   for(const selector of ['#home-link','#settings-toggle','#logout','[data-location=calendar]']){
     const box=await page.locator(selector).boundingBox();
-    assert.ok(graph.x+graph.width<=box.x || box.x+box.width<=graph.x || graph.y+graph.height<=box.y,'graph fits '+name+' '+selector);
+    assert.ok(graphs.every(g=>g.right<=box.x || box.x+box.width<=g.left || g.bottom<=box.y || box.y+box.height<=g.top),'graph fits '+name+' '+selector);
   }
   assert.equal(await page.locator('body').innerText().then(text=>/seungmin\.xyz/i.test(text)),false,'no visible domain or logo');
   assert.equal(await page.locator('.world').evaluate(element=>getComputedStyle(element).visibility),'hidden','map terrain replaces the cosmic canvas');
@@ -122,12 +131,16 @@ async function motionSetting(page,checked){
 try {
   const page=await setup({width:1440,height:900});
   await checkLayout(page,'desktop');
-  assert.match(await page.locator('#level-readout').textContent(),/12.27LV. 5\+1/);
-  await page.locator('#level-days button').first().click();
-  assert.equal(await page.locator('#level-readout').textContent(),'12.21LV. 2');
-  await page.locator('#level-previous').click();
-  assert.equal(await page.locator('#level-readout').textContent(),'12.20LV. 2');
-  await page.locator('#level-next').click();
+  const slider=page.locator('#level-day');
+  assert.equal(await page.locator('#level-readout').textContent(),'2026.12.27LV. 5+1');
+  await slider.focus();
+  await page.keyboard.press('Home');
+  assert.equal(await page.locator('#level-readout').textContent(),'2026.09.10LV. 1');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.locator('#level-readout').textContent(),'2026.12.26LV. 4');
+  await page.keyboard.press('End');
+  await slider.blur();
   const marker=await page.locator('[data-location=calendar]').boundingBox();
   await page.mouse.click(marker.x+marker.width/2,marker.y+marker.height/2);
   assert.equal(await page.locator('#map').isVisible(),true,'clicking a dungeon cannot enter');
@@ -163,9 +176,11 @@ try {
   await page.waitForTimeout(750);
   assert.ok(page.url().includes('index.html'),'logout stops map movement');
   assert.equal(await page.locator('#map-name').textContent(),'');
-  assert.equal(await page.locator('#level-days button').count(),0);
+  assert.equal(await page.locator('#level-readout').textContent(),'');
   const mobile=await setup({width:390,height:844});
   await checkLayout(mobile,'mobile');
+  await mobile.locator('#level-day').tap();
+  assert.equal(await mobile.locator('#level-readout').textContent(),'2026.11.03LV. 1');
   for (const [name,viewport] of [
     ['small-mobile',{width:320,height:740}],['tablet',{width:1024,height:1366}],
     ['wide',{width:2560,height:1080}],['short-desktop',{width:1280,height:720}]

@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="preload" as="image" href="assets/entry-earth.webp">
   <link rel="stylesheet" href="styles.css?v=20260924-2">
-  <link rel="stylesheet" href="dungeon.css?v=20261227-6">
+  <link rel="stylesheet" href="dungeon.css?v=20261227-7">
   <link rel="stylesheet" href="continuity.css?v=20261129-rewind">
   <link rel="stylesheet" href="policy.css?v=20260924-10">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
@@ -29,15 +29,23 @@
   <div class="world" aria-hidden="true"><div class="landscape"></div><canvas id="portal"></canvas><div class="world-shade"></div></div>
   <header class="realm-header">
     <a id="home-link" class="icon-button home-link" href="#home" title="메뉴로 돌아가기" aria-label="메뉴로 돌아가기" hidden><i data-lucide="arrow-left" aria-hidden="true"></i></a>
-    <section id="level-history" aria-label="일자별 캐릭터 레벨" hidden>
-      <div class="level-toolbar">
-        <button id="level-previous" type="button" title="이전 7일" aria-label="이전 7일" disabled><i data-lucide="chevron-left"></i></button>
-        <div id="level-readout" aria-live="polite"></div>
-        <button id="level-next" type="button" title="다음 7일" aria-label="다음 7일" disabled><i data-lucide="chevron-right"></i></button>
+    <section id="level-history" aria-label="전체 기간 레벨 변화" hidden>
+      <div id="level-readout" aria-live="polite"></div>
+      <div class="level-figure">
+        <div id="level-plot">
+          <div id="level-y" aria-hidden="true"></div>
+          <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+            <path id="level-line" fill="none" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div id="level-x" aria-hidden="true"></div>
+          <span id="level-cursor" aria-hidden="true"></span>
+          <input id="level-day" type="range" min="0" step="1" aria-label="날짜별 레벨">
+        </div>
       </div>
-      <div class="level-plot">
-        <svg viewBox="0 0 700 36" preserveAspectRatio="none" aria-hidden="true"><polyline id="level-line" fill="none" vector-effect="non-scaling-stroke"/></svg>
-        <div id="level-days"></div>
+      <div class="level-rule">
+        <strong>레벨업 조건</strong>
+        <span>오늘 할 일 전부 완료</span>
+        <span>다음 날 0시(KST) <b>+1</b></span>
       </div>
     </section>
     <div class="header-actions">
@@ -200,7 +208,7 @@
   <script type="module" src="realm.js?v=20261129-rewind"></script>
   <script type="module" src="food-map.js?v=20260926-2"></script>
   <script type="module" src="research.js?v=20261129-2"></script>
-  <script type="module" src="player-level.js?v=20261227-6"></script>
+  <script type="module" src="player-level.js?v=20261227-7"></script>
   <script type="module" src="map-wind.js?v=20260930-1"></script>
 </body>
 </html>
