@@ -21,6 +21,58 @@
 }
 body[data-stage=map] .world { visibility: hidden; }
 body[data-stage=map] .realm-header { background: none; }
+#level-history {
+  position:absolute;
+  top:calc(12px + var(--safe-top,0px));
+  left:50%;
+  transform:translateX(-50%);
+  width:min(416px,calc(100% - 340px));
+  padding:0 8px 6px;
+  background:#071419df;
+  border:1px solid #a0d7be47;
+  border-radius:6px;
+  color:#dce9e4;
+  font-variant-numeric:tabular-nums;
+}
+body:not([data-stage=map]) #level-history { display:none; }
+.level-toolbar {display:flex;align-items:center;justify-content:space-between}
+.level-toolbar button {display:grid;place-items:center;min-height:32px;width:32px;padding:0;color:#b7ebd5}
+.level-toolbar button:disabled {opacity:.26;cursor:default}
+.level-toolbar svg {width:16px;height:16px}
+#level-readout {display:flex;align-items:baseline;gap:10px;font-size:12px;white-space:nowrap}
+#level-readout strong {font-size:15px;color:#bcf3db}
+#level-readout span {color:#eed398}
+.level-plot {position:relative;--plot-height:36px}
+.level-plot>svg {position:absolute;inset:0;width:100%;height:var(--plot-height);pointer-events:none;stroke:#a9e2ce;stroke-width:1.6}
+#level-days {display:grid;grid-template-columns:repeat(7,1fr)}
+#level-days button {
+  position:relative;display:block;min-width:0;min-height:0;padding:var(--plot-height) 0 0;
+  font-size:11px;line-height:18px;color:#b2c5c0;text-align:center;
+}
+#level-days button::before {
+  content:"";position:absolute;top:calc(var(--point) * var(--plot-height));left:50%;transform:translate(-50%,-50%);
+  width:6px;height:6px;background:#acdcca;border:1px solid #101e20;border-radius:50%;
+}
+#level-days button.gained::before {background:#eed398;width:8px;height:8px}
+#level-days button[aria-pressed=true] {color:#fff}
+#level-days button[aria-pressed=true]::before {box-shadow:0 0 0 2px #101e20,0 0 0 3px #d4e8dc}
+@media(max-width:760px){
+  body[data-stage=map] .realm-header {padding-inline:max(10px,var(--safe-left)) max(10px,var(--safe-right))}
+  body[data-stage=map] .header-actions {gap:6px}
+  #level-history {
+    left:max(60px,calc(var(--safe-left) + 50px));right:max(110px,calc(var(--safe-right) + 100px));
+    top:calc(5px + var(--safe-top));width:auto;max-width:400px;margin:auto;transform:none;padding:0 3px 3px;
+  }
+  .level-plot {--plot-height:30px}
+  #level-readout {font-size:11px;gap:5px}
+  #level-readout strong {font-size:13px}
+  .level-toolbar button {width:26px;min-height:30px}
+}
+@media(max-width:360px){
+  #level-readout {font-size:10px;gap:3px}
+  #level-readout strong {font-size:11px}
+  .level-toolbar button {width:22px}
+}
 #map-title {
   position: absolute;
   left: 44px;

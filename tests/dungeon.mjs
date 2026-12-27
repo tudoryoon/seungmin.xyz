@@ -37,7 +37,14 @@ async function setup(viewport) {
     else if(path.endsWith('/user')) result = user;
     else if(path.endsWith('/logout')) {status=204;result=null;}
     else if(path.includes('/journal_records') || path.includes('/library_items')) result = [];
-    else if(path.endsWith('/daily_plan_state')) result = dailyFixture();
+    else if(path.endsWith('/daily_plan_state')) result = {...dailyFixture(),day:'2026-12-27',level:5};
+    else if(path.endsWith('/daily_rewards')) {
+      const search = new URL(route.request().url()).searchParams;
+      assert.equal(search.get('user_id'),'eq.'+user.id);
+      assert.equal(search.get('settled_at'),'not.is.null');
+      assert.equal(search.get('day'),'lt.2026-12-27');
+      result = ['2026-12-16','2026-12-21','2026-12-24','2026-12-26'].map(day=>({day}));
+    }
     await route.fulfill({status,contentType:'application/json',body:status===204?'':JSON.stringify(result)});
   });
   await page.goto(base + '/index.html#map');
@@ -53,6 +60,14 @@ async function checkLayout(page, name) {
   await page.waitForTimeout(400);
   await page.locator('.dungeon-art img').evaluate(async image => { await image.decode(); await new Promise(requestAnimationFrame); });
   const viewport=page.viewportSize();
+  await page.locator('#level-history').waitFor({state:'visible'});
+  const graph=await page.locator('#level-history').boundingBox();
+  assert.equal(await page.locator('#level-days button').count(),7);
+  assert.equal(await page.locator('#level-days .gained').count(),3);
+  for(const selector of ['#home-link','#settings-toggle','#logout','[data-location=calendar]']){
+    const box=await page.locator(selector).boundingBox();
+    assert.ok(graph.x+graph.width<=box.x || box.x+box.width<=graph.x || graph.y+graph.height<=box.y,'graph fits '+name+' '+selector);
+  }
   assert.equal(await page.locator('body').innerText().then(text=>/seungmin\.xyz/i.test(text)),false,'no visible domain or logo');
   assert.equal(await page.locator('.world').evaluate(element=>getComputedStyle(element).visibility),'hidden','map terrain replaces the cosmic canvas');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -107,25 +122,30 @@ async function motionSetting(page,checked){
 try {
   const page=await setup({width:1440,height:900});
   await checkLayout(page,'desktop');
+  assert.match(await page.locator('#level-readout').textContent(),/12.27LV. 5\+1/);
+  await page.locator('#level-days button').first().click();
+  assert.equal(await page.locator('#level-readout').textContent(),'12.21LV. 2');
+  await page.locator('#level-previous').click();
+  assert.equal(await page.locator('#level-readout').textContent(),'12.20LV. 2');
+  await page.locator('#level-next').click();
   const marker=await page.locator('[data-location=calendar]').boundingBox();
   await page.mouse.click(marker.x+marker.width/2,marker.y+marker.height/2);
   assert.equal(await page.locator('#map').isVisible(),true,'clicking a dungeon cannot enter');
   await walkTo(page,'calendar');
   await page.locator('#calendar').waitFor({state:'visible'});
   assert.equal(new URL(page.url()).hash,'#calendar');
-  await page.locator('.map-return').click();await page.locator('#map').waitFor({state:'visible'});
+  await page.locator('.map-return[href="index.html#map"]').click();await page.locator('#map').waitFor({state:'visible'});
   assert.equal(await page.locator('#map').getAttribute('aria-busy'),null);
   await motionSetting(page,false);
-  const paused = await page.locator('#portal').screenshot();
-  await page.waitForTimeout(300);
-  assert.equal(Buffer.compare(await page.locator('#portal').screenshot(),paused)===0,true,'motion toggle freezes the shared scene');
+  await page.locator('#map-wind').waitFor({state:'hidden'});
+  assert.equal(await page.locator('#portal').isVisible(),false,'map keeps the background scene hidden');
   await walkTo(page,'workout');
   await page.locator('#workout').waitFor({state:'visible'});
   assert.equal(await page.locator('body').getAttribute('data-view'),'workout');
   assert.equal(await page.locator('nav[aria-label="기록 메뉴"]').count(),0);
   await page.locator('#edit-routine').click();await page.locator('#routine-dialog').waitFor({state:'visible'});
   await page.locator('#close-routine').click();
-  await page.locator('.map-return').click();await page.locator('#map').waitFor({state:'visible'});
+  await page.locator('.map-return[href="index.html#map"]').click();await page.locator('#map').waitFor({state:'visible'});
   await walkTo(page,'library');await page.locator('#library').waitFor({state:'visible'});
   assert.equal(await page.locator('#library').getByRole('heading',{name:'자료 정리'}).count(),1);
   assert.equal(await page.locator('#calendar').isVisible(),false);
@@ -133,7 +153,7 @@ try {
   await page.reload();await page.locator('#library').waitFor({state:'visible'});
   await page.goto(base+'/test.html#projects');await page.locator('#library').waitFor({state:'visible'});
   assert.equal(new URL(page.url()).hash,'#library');
-  await page.locator('.map-return').click();await page.locator('#map').waitFor({state:'visible'});
+  await page.locator('.map-return[href="index.html#map"]').click();await page.locator('#map').waitFor({state:'visible'});
   await page.locator('#map-character').click();await page.locator('#complete').waitFor({state:'visible'});
   await page.locator('#open-map').click();await page.locator('#map').waitFor({state:'visible'});
   await motionSetting(page,true);
@@ -143,6 +163,7 @@ try {
   await page.waitForTimeout(750);
   assert.ok(page.url().includes('index.html'),'logout stops map movement');
   assert.equal(await page.locator('#map-name').textContent(),'');
+  assert.equal(await page.locator('#level-days button').count(),0);
   const mobile=await setup({width:390,height:844});
   await checkLayout(mobile,'mobile');
   for (const [name,viewport] of [
@@ -152,7 +173,7 @@ try {
   await mobile.setViewportSize({width:390,height:844});
   await motionSetting(mobile,false);
   await mobile.getByRole('link',{name:'자료 정리 입장',exact:true}).click();await mobile.locator('#library').waitFor({state:'visible'});
-  await mobile.locator('.map-return').click();await mobile.locator('#map').waitFor({state:'visible'});
+  await mobile.locator('.map-return[href="index.html#map"]').click();await mobile.locator('#map').waitFor({state:'visible'});
   assert.deepEqual(errors,[]);
   assert.deepEqual(failed,[]);
   console.log('PASS: 4 map destinations, desktop/mobile/tablet layouts, saved avatar, desktop movement/mobile tap entrance, reduced motion, keyboard navigation, deep links, back/refresh, character access, and logout cancellation.');
