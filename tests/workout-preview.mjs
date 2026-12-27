@@ -16,7 +16,7 @@ window.realmError=e=>e.message;
 let user=${JSON.stringify(user)},rows=${JSON.stringify(rows)};
 const callbacks=[];
 const query=()=>{let operation='read',value,id;return {select(){return this},eq(key,v){if(key==='id')id=v;return this},order(){return this},range(){return this},upsert(v){operation='save';value=v;return this},delete(){operation='delete';return this},then(resolve){if(operation==='save'){rows=rows.filter(r=>r.id!==value.id).concat(value)}if(operation==='delete')rows=rows.filter(r=>r.id!==id);resolve({data:rows,error:null})}}};
-window.realmClient={from:query,rpc:async()=>({data:${JSON.stringify(dailyFixture())}}),functions:{invoke:async()=>({data:{configured:true,connected:false}})},auth:{
+window.realmClient={storage:{from:()=>({})},from:query,rpc:async()=>({data:${JSON.stringify(dailyFixture())}}),functions:{invoke:async()=>({data:{configured:true,connected:false}})},auth:{
 getSession:async()=>({data:{session:{user,access_token:'fixture'}}}),getUser:async()=>({data:{user}}),
 updateUser:async({data})=>{user={...user,user_metadata:{...user.user_metadata,...data}};callbacks.forEach(cb=>cb('USER_UPDATED',{user}));return {data:{user}}},
 onAuthStateChange(callback){callbacks.push(callback);queueMicrotask(()=>callback('INITIAL_SESSION',{user}));return {data:{subscription:{unsubscribe(){}}}}}

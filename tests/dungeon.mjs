@@ -123,8 +123,8 @@ try {
   await page.locator('#workout').waitFor({state:'visible'});
   assert.equal(await page.locator('body').getAttribute('data-view'),'workout');
   assert.equal(await page.locator('nav[aria-label="기록 메뉴"]').count(),0);
-  await page.locator('#add-workout').click();await page.locator('#editor').waitFor({state:'visible'});
-  await page.locator('#close-editor').click();
+  await page.locator('#edit-routine').click();await page.locator('#routine-dialog').waitFor({state:'visible'});
+  await page.locator('#close-routine').click();
   await page.locator('.map-return').click();await page.locator('#map').waitFor({state:'visible'});
   await walkTo(page,'library');await page.locator('#library').waitFor({state:'visible'});
   assert.equal(await page.locator('#library').getByRole('heading',{name:'자료 정리'}).count(),1);

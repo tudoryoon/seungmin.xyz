@@ -23,7 +23,7 @@ try {
 records = readLocal();
 const cloud = window.journalCloud;
 const allRecords = () => records || [];
-const workout = window.createWorkoutJournal({getRecords:() => records, row:recordRow, onChange:render});
+const workout = window.createWorkoutJournal({getRecords:() => records, row:recordRow, save:saveWorkout, isBusy:()=>busy});
 function selectView() {
   const requested = location.hash.slice(1);
   const view = requested === 'projects' ? 'library' : requested === 'note' ? 'calendar' :
@@ -61,6 +61,16 @@ async function persist(next, record = null) {
   }
   try { localStorage.setItem(KEY, JSON.stringify(next)); records = next; return true; }
   catch { $('form-error').textContent = '저장 공간을 사용할 수 없습니다. 기록을 저장하지 못했습니다.'; return false; }
+}
+async function saveWorkout(record) {
+  if (busy || records === null || (cloud && !cloud.ready)) return false;
+  const version = cloud?.version;
+  busy = true;
+  try {
+    const saved = await persist(records.filter(item => item.id !== record.id).concat(record), record);
+    if (version === cloud?.version) $('message').textContent = saved ? '' : $('form-error').textContent;
+    return saved;
+  } finally { busy = false; }
 }
 async function loadAccount() {
   const request = ++loadVersion;
@@ -228,7 +238,7 @@ function openEditor(type, record = null) {
   $('record-notes').value = record?.notes || '';
   $('start-time').value = record?.start || '09:00'; $('end-time').value = record?.end || '';
   $('all-day').checked = record?.allDay || false;
-  workout.options(record?.type || '런닝', Boolean(record && type === 'workout'));
+  if (type === 'workout') workout.options(record.type);
   $('workout-type').dataset.previous = $('workout-type').value;
   $('duration').value = record?.duration || 30;
   $('workout-completed').checked = record ? record.completed !== false : $('record-date').value <= window.workoutModel.dayKey(new Date());
@@ -251,7 +261,6 @@ $('add-event').addEventListener('click', () => {
   if (window.googleCalendar?.openNew(selected)) return;
   openEditor('event');
 });
-$('add-workout').addEventListener('click', () => openEditor('workout'));
 $('close-editor').addEventListener('click', () => $('editor').close());
 $('record-form').addEventListener('submit', async event => {
   event.preventDefault();
@@ -295,4 +304,3 @@ function selectCalendarDate(value) {
 window.journalCalendar = {render,selectDate:selectCalendarDate,range:()=>({start:new Date(month.getFullYear(),month.getMonth(),1).toISOString(),end:new Date(month.getFullYear(),month.getMonth()+1,1).toISOString(),month:dateKey(month).slice(0,7),selected})};
 render();
 if (!cloud || cloud.ready) loadAccount();
-if (cloud?.ready) workout.ready();

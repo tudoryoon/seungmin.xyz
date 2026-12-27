@@ -1,72 +1,59 @@
 'use strict';
 (() => {
-  const defaults = ['런닝', '케틀벨 스윙', '푸시업', '스쿼트', '플랭크'];
-  const targets = [['런닝', 2], ['케틀벨 스윙', 3], ['푸시업', 3]];
-  const normalize = name => String(name || '').normalize('NFKC').trim().replace(/\s+/g, ' ');
-  const identity = name => normalize(name).replace(/^러닝$/, '런닝').toLocaleLowerCase('ko');
+  const defaults = [
+    {id:'pushup', name:'팔굽혀펴기', amount:'50개'},
+    {id:'squat', name:'스쿼트', amount:'50개'},
+    {id:'plank', name:'플랭크', amount:'3세트'},
+    {id:'pelvic', name:'골반저근 운동', amount:''}
+  ];
+  const normalize = value => String(value || '').trim().replace(/\s+/g, ' ');
   const dayKey = date => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
   const date = key => new Date(`${key}T12:00:00Z`);
-  const shift = (key, days) => { const value = date(key); value.setUTCDate(value.getUTCDate() + days); return value.toISOString().slice(0, 10); };
-  const week = key => { const start = shift(key, -((date(key).getUTCDay() + 6) % 7)); return {start, end:shift(start, 6)}; };
   const done = (record, now = dayKey(new Date())) => record.completed !== false && record.date <= now;
-  const types = (custom = []) => {
-    const result = [...defaults];
-    for (const value of Array.isArray(custom) ? custom : []) {
-      if (typeof value !== 'string') continue;
-      const name = normalize(value);
-      if (name && name.length <= 40 && !result.some(item => identity(item) === identity(name))) result.push(name);
-      if (result.length >= 35) break;
-    }
-    return result;
-  };
-  const progress = (records, key, now = dayKey(new Date())) => {
-    const {start, end} = week(key);
-    return targets.map(([type, target]) => ({type, target, count:records.filter(record => record.kind === 'workout' && record.date >= start && record.date <= end && done(record, now) && identity(record.type) === identity(type)).length}));
-  };
-  window.workoutModel = {defaults, types, identity, normalize, dayKey, shift, week, done, progress};
-  window.createWorkoutJournal = ({getRecords, row, onChange}) => {
+  // One version per effective date keeps past days independent of subsequent edits.
+  const routineAt = (versions, key) => versions.find(item => item.date <= key)?.items || defaults;
+  const dailyId = (key, plan) => `35d110c4-511d-4f45-8b0${plan ? 1 : 2}-0000${key.replaceAll('-', '')}`;
+  window.workoutModel = {defaults, dayKey, done};
+  window.createWorkoutJournal = ({getRecords, row, save, isBusy}) => {
     const $ = id => document.getElementById(id);
     const cloud = window.journalCloud;
     let selected = dayKey(new Date()), month = selected.slice(0, 7);
-    let custom = [], owner, request = 0, saving = false;
-    const localKey = 'seungmin-workout-types-v1';
+    let saving = false, editingDay;
+    const dialog = $('routine-dialog'), fields = $('routine-fields');
     const make = (tag, text, className) => {
       const node = document.createElement(tag);
       if (text !== undefined) node.textContent = text;
       if (className) node.className = className;
       return node;
     };
-    function account() {
-      const id = cloud?.user?.id || null;
-      if (id === owner) return;
-      owner = id; request++; custom = [];
-      $('workout-type-dialog').close();
-      if (id) custom = cloud.user.user_metadata?.workout_types || [];
-      else { try { custom = JSON.parse(localStorage.getItem(localKey) || '[]'); } catch {} }
+    function suggestions() {
+      let extra = cloud?.user?.user_metadata?.workout_types;
+      if (!cloud?.user) {
+        try { extra = JSON.parse(localStorage.getItem('seungmin-workout-types-v1')); } catch {}
+      }
+      return ['런닝','케틀벨 스윙','푸시업','스쿼트','플랭크',...(Array.isArray(extra) ? extra : [])];
     }
-    function options(value = defaults[0], legacy = false) {
-      account();
-      const available = types(custom);
-      const equivalent = available.find(name => identity(name) === identity(value));
-      // Keep a legacy record's exact category when editing, without restoring old defaults.
-      if (legacy && !available.includes(value)) available.push(value);
-      $('workout-type').replaceChildren(...available.map(name => {const option = make('option', name); option.value = name; return option;}));
-      $('workout-type').value = legacy ? value : equivalent || available[0];
+    function options(value) {
+      $('workout-type').replaceChildren(...[...new Set([value,...suggestions()])].map(name => make('option', name)));
+      $('workout-type').value = value;
     }
-    async function refreshTypes() {
-      account();
-      if (!cloud?.user || document.body.dataset.view !== 'workout') return;
-      const id = owner, version = cloud.version, current = ++request;
-      try {
-        const {data, error} = await cloud.client.auth.getUser();
-        if (error || data?.user?.id !== id || current !== request || version !== cloud.version) return;
-        custom = data.user.user_metadata?.workout_types || [];
-      } catch { /* Existing choices remain available when the network is unavailable. */ }
+    function history() {
+      const versions = [], checks = new Map(), legacy = [];
+      for (const item of getRecords() || []) {
+        if (item.kind !== 'workout') continue;
+        if (item.routineKind === 'plan') versions.push(item);
+        else if (item.routineKind === 'day') checks.set(item.date, item);
+        else legacy.push(item);
+      }
+      versions.sort((a,b) => b.date.localeCompare(a.date));
+      return {versions, checks, legacy};
     }
     function render() {
-      account();
-      const records = getRecords(), workouts = (records || []).filter(item => item.kind === 'workout');
-      const now = dayKey(new Date()), range = week(selected);
+      const records = getRecords(), {versions,checks,legacy} = history();
+      const now = dayKey(new Date());
+      const blocked = records === null || saving || isBusy() || (cloud && !cloud.ready);
+      $('edit-routine').disabled = Boolean(blocked);
+      const activeDays = new Set();
       const [year, number] = month.split('-').map(Number);
       $('workout-month-title').textContent = `${year}년 ${number}월`;
       const offset = date(`${month}-01`).getUTCDay(), days = new Date(Date.UTC(year, number, 0)).getUTCDate();
@@ -75,34 +62,57 @@
       for (let index = 0; index < Math.ceil((offset + days) / 7) * 7; index++) {
         const day = index - offset + 1;
         if (day < 1 || day > days) {grid.append(make('div', undefined, 'blank')); continue;}
-        const key = `${month}-${String(day).padStart(2, '0')}`, entries = workouts.filter(item => item.date === key);
-        const completed = entries.filter(item => done(item, now)).length;
+        const key = `${month}-${String(day).padStart(2, '0')}`;
+        const entries = legacy.filter(item => item.date === key);
+        const count = routineAt(versions,key).filter(item => checks.get(key)?.checked.includes(item.id)).length;
+        const completed = entries.filter(item => done(item, now)).length + count;
+        if (completed) activeDays.add(key);
         const button = make('button', undefined, 'day'); button.dataset.date = key;
         button.classList.toggle('today', key === now); button.classList.toggle('selected', key === selected);
-        button.classList.toggle('in-week', key >= range.start && key <= range.end);
         button.setAttribute('aria-pressed', String(key === selected));
-        button.setAttribute('aria-label', `${key}, 운동 ${entries.length}개, 완료 ${completed}개`);
+        button.setAttribute('aria-label', `${key}, 운동 ${completed}개 완료`);
         const marks = make('span', undefined, 'day-count'); marks.setAttribute('aria-hidden', 'true');
-        for (const item of entries.slice(0, 3)) marks.append(make('span', undefined, `workout-dot${done(item, now) ? '' : ' planned'}`));
-        if (entries.length > 3) marks.append(make('span', `+${entries.length - 3}`));
+        if (completed) marks.append(make('span', String(completed), 'routine-mark'));
+        if (entries.some(item => !done(item, now))) marks.append(make('span', undefined, 'workout-dot planned'));
         button.append(make('span', String(day), 'day-number'), marks);
-        button.addEventListener('click', () => {selected = key; render(); grid.querySelector(`[data-date="${key}"]`)?.focus();});
+        button.addEventListener('click', () => {selected = key; render(); grid.querySelector(`[data-date="${key}"]`)?.focus({preventScroll:true});});
         grid.append(button);
       }
-      const monthly = workouts.filter(item => item.date.startsWith(month));
-      const completed = monthly.filter(item => done(item, now));
-      $('workout-summary').textContent = records === null ? '불러오는 중…' : `완료 ${completed.length}회 · ${completed.reduce((sum, item) => sum + (Number(item.duration) || 0), 0)}분 · 예정 ${monthly.length - completed.length}회`;
+      $('workout-summary').textContent = records === null ? '불러오는 중…' : `운동한 날 ${activeDays.size}일`;
       $('workout-selected-date').textContent = `${Number(selected.slice(5, 7))}월 ${Number(selected.slice(8))}일`;
-      const entries = workouts.filter(item => item.date === selected);
-      $('workout-list').replaceChildren(...(entries.length ? entries.map(row) : [make('p', records === null ? '기록을 불러오는 중입니다.' : '등록된 운동이 없습니다.', 'empty')]));
-      $('workout-week-range').textContent = `${range.start.replaceAll('-', '.')} ~ ${range.end.slice(5).replace('-', '.')} · 월–일`;
-      $('workout-goals').replaceChildren(...progress(workouts, selected, now).map(goal => {
-        const item = make('div', undefined, 'workout-goal'), heading = make('div', undefined, 'workout-goal-heading');
-        heading.append(make('strong', goal.type), make('span', records === null ? `— / ${goal.target}회` : `${goal.count} / ${goal.target}회`));
-        const bar = make('progress'); bar.max = goal.target; bar.value = records === null ? 0 : Math.min(goal.count, goal.target);
-        bar.setAttribute('aria-label', `${goal.type} 주간 완료 ${records === null ? '확인 중' : goal.count}회, 목표 ${goal.target}회`);
-        item.append(heading, bar); return item;
-      }));
+      const key = selected, items = routineAt(versions,key), checked = checks.get(key)?.checked || [];
+      $('routine-count').textContent = records === null ? '' : `${items.filter(item=>checked.includes(item.id)).length} / ${items.length}`;
+      const list = $('routine-list');
+      list.replaceChildren();
+      if (records !== null) for (const item of items) {
+        const label = make('label', undefined, 'routine-row');
+        const box = make('input'); box.type = 'checkbox'; box.checked = checked.includes(item.id);
+        box.disabled = blocked || key > now;
+        box.setAttribute('aria-label', `${item.name} 완료`);
+        box.addEventListener('change', async () => {
+          if (saving || isBusy() || selected !== key || key > dayKey(new Date())) { render(); return; }
+          const next = box.checked ? [...checked,item.id] : checked.filter(id => id !== item.id);
+          saving = true;
+          list.querySelectorAll('input').forEach(input => input.disabled = true);
+          $('edit-routine').disabled = true;
+          try {
+            await save({kind:'workout',routineKind:'day',id:dailyId(key,false),date:key,title:'운동 체크',checked:next});
+          } finally { saving = false; render(); }
+        });
+        label.append(box,make('span',item.name),make('span',item.amount,'routine-amount'));
+        list.append(label);
+      }
+      const entries = legacy.filter(item => item.date === selected);
+      const previous = $('workout-list');
+      const expanded = previous.dataset.date === key && previous.querySelector('details')?.open;
+      previous.dataset.date = key;
+      previous.replaceChildren();
+      if (entries.length) {
+        const details = make('details');
+        details.open = Boolean(expanded);
+        details.append(make('summary', '기존 기록 ' + entries.length + '건'),...entries.map(row));
+        previous.append(details);
+      }
       window.lucide?.createIcons();
     }
     function moveMonth(delta) {
@@ -113,52 +123,64 @@
     $('workout-previous').addEventListener('click', () => moveMonth(-1));
     $('workout-next').addEventListener('click', () => moveMonth(1));
     $('workout-today').addEventListener('click', () => {selected = dayKey(new Date()); month = selected.slice(0, 7); render();});
-    function openTypes() {
-      account(); if (saving || (cloud && !cloud.ready)) return;
-      $('workout-type-form').reset(); $('workout-type-error').textContent = '';
-      $('workout-type-dialog').showModal(); $('new-workout-type').focus();
+    function updateButtons() {
+      $('add-routine').disabled = fields.children.length >= 35;
+      fields.querySelectorAll('button').forEach(button => button.disabled = fields.children.length === 1);
     }
-    $('add-workout-type').addEventListener('click', openTypes);
-    $('editor-add-workout-type').addEventListener('click', openTypes);
-    $('close-workout-type').addEventListener('click', () => {if (!saving) $('workout-type-dialog').close();});
-    $('workout-type-dialog').addEventListener('cancel', event => {if (saving) event.preventDefault();});
-    $('workout-type-form').addEventListener('submit', async event => {
-      event.preventDefault(); if (saving) return;
-      account(); const id = owner, version = cloud?.version;
-      const name = normalize($('new-workout-type').value);
-      if (!name || name.length > 40) {$('workout-type-error').textContent = '운동 이름을 1~40자로 입력해 주세요.'; return;}
-      saving = true; $('save-workout-type').disabled = true; $('workout-type-error').textContent = '';
-      const currentAccount = () => owner === id && version === cloud?.version;
-      try {
-        let latest = custom;
-        if (id) {
-          const {data, error} = await cloud.client.auth.getUser();
-          if (error) throw error;
-          if (!currentAccount() || data?.user?.id !== id) return;
-          latest = data.user.user_metadata?.workout_types || [];
-        }
-        const available = types(latest);
-        if (available.some(value => identity(value) === identity(name))) throw new Error('이미 있는 운동 항목입니다.');
-        if (available.length >= 35) throw new Error('추가 운동은 최대 30개까지 저장할 수 있습니다.');
-        const next = available.slice(defaults.length).concat(name);
-        if (id) {
-          const {data, error} = await cloud.client.auth.updateUser({data:{workout_types:next}});
-          if (error) throw error;
-          if (!currentAccount() || data?.user?.id !== id) return;
-          cloud.user = data.user;
-        } else localStorage.setItem(localKey, JSON.stringify(next));
-        if (!currentAccount()) return;
-        custom = next; request++;
-        if ($('editor').open && !$('workout-fields').hidden) {options(name); $('workout-type').dispatchEvent(new Event('change'));}
-        $('workout-type-dialog').close(); onChange();
-      } catch (error) {
-        if (currentAccount()) $('workout-type-error').textContent = ['이미 있는 운동 항목입니다.', '추가 운동은 최대 30개까지 저장할 수 있습니다.'].includes(error.message) ? error.message : '항목을 저장하지 못했습니다. 다시 시도해 주세요.';
-      } finally {saving = false; $('save-workout-type').disabled = false;}
+    function addField(item) {
+      const line = make('div',undefined,'routine-field');
+      line.dataset.id = item.id;
+      const name = make('input'), amount = make('input');
+      name.value = item.name; name.maxLength = 40; name.required = true;
+      if (!item.name) name.setAttribute('list','routine-suggestions');
+      name.placeholder = '운동 이름';
+      amount.value = item.amount; amount.maxLength = 20; amount.placeholder = '예: 50개';
+      const title = make('label','운동 이름'), target = make('label','목표량');
+      title.append(name); target.append(amount);
+      const remove = make('button',undefined,'workout-icon'), icon = make('i');
+      icon.dataset.lucide = 'trash-2'; remove.append(icon);
+      remove.type = 'button'; remove.title = '항목 삭제';
+      remove.setAttribute('aria-label', (item.name || '새 운동') + ' 삭제');
+      remove.addEventListener('click',()=>{line.remove();updateButtons();});
+      line.append(title,target,remove); fields.append(line);
+      return name;
+    }
+    $('edit-routine').addEventListener('click',()=>{
+      if (saving || isBusy() || getRecords() === null) return;
+      editingDay = dayKey(new Date());
+      $('routine-since').textContent = `${editingDay.replaceAll('-', '.')}부터 적용`;
+      $('routine-error').textContent = '';
+      $('routine-suggestions').replaceChildren(...suggestions().map(name => make('option',name)));
+      fields.replaceChildren();
+      routineAt(history().versions,editingDay).forEach(addField);
+      updateButtons(); window.lucide?.createIcons(); dialog.showModal();
     });
-    window.addEventListener('journal-account', () => {account(); refreshTypes();});
-    window.addEventListener('journal-view', refreshTypes);
-    $('refresh-records').addEventListener('click', refreshTypes);
-    document.addEventListener('visibilitychange', () => {if (!document.hidden && document.body.dataset.view === 'workout') {render(); refreshTypes();}});
-    return {render, options, selected:() => selected, select(key) {selected = key; month = key.slice(0, 7);}, ready:refreshTypes};
+    $('add-routine').addEventListener('click',()=>{
+      const name = addField({id:crypto.randomUUID(),name:'',amount:''});
+      updateButtons();window.lucide?.createIcons();name.focus();
+    });
+    $('close-routine').addEventListener('click',()=>dialog.close());
+    dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
+    $('routine-form').addEventListener('submit',async event=>{
+      event.preventDefault();
+      if (saving || isBusy()) return;
+      const items = [...fields.children].map(line=>{
+        const [name,amount] = line.querySelectorAll('input');
+        return {id:line.dataset.id,name:normalize(name.value),amount:normalize(amount.value)};
+      });
+      const error = $('routine-error');
+      if (!items.length || items.some(item=>!item.name)) {error.textContent='운동 이름을 입력해 주세요.';return;}
+      if (new Set(items.map(item=>item.name.toLowerCase())).size !== items.length) {error.textContent='중복된 운동 이름이 있어요.';return;}
+      if (editingDay !== dayKey(new Date())) {error.textContent='날짜가 바뀌었어요. 다시 열어 주세요.';return;}
+      saving = true; dialog.inert = true;
+      try {
+        const saved = await save({kind:'workout',routineKind:'plan',id:dailyId(editingDay,true),date:editingDay,title:'기본 루틴',items});
+        if (saved) dialog.close();
+        else error.textContent='루틴을 저장하지 못했습니다. 다시 시도해 주세요.';
+      } finally {saving=false;dialog.inert=false;render();}
+    });
+    window.addEventListener('journal-account',()=>dialog.close());
+    document.addEventListener('visibilitychange',()=>{if (!document.hidden && document.body.dataset.view === 'workout') render();});
+    return {render,options,selected:()=>selected,select(key){selected=key;month=key.slice(0,7);}};
   };
 })();
