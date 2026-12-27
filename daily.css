@@ -52,8 +52,10 @@
 .daily-inline-note textarea{display:block;width:100%;padding:6px 8px;min-height:52px;border:1px solid #465f51;border-radius:5px;background:#15271e;color:#d5e0d8;font-size:16px;line-height:1.5}
 .daily-inline-note > div{display:flex;gap:6px;margin:5px 0 0}
 .daily-panel .daily-inline-note button{min-height:32px;padding:4px 9px;font-size:12px}
-.daily-edit-tools{display:flex;align-items:center;gap:12px;margin:12px 0;color:#96ad9e;font-size:12px}
-.daily-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:20px}
+.daily-edit-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+#daily-limit{color:#96ad9e;font-size:12px;white-space:nowrap}
+.daily-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
+.daily-actions button{padding-inline:12px;white-space:nowrap}
 .daily-panel .daily-primary{background:#bfdaaa;color:#132b1c;border-color:#bfdaaa;font-weight:600}.daily-panel .daily-primary:hover{background:#d5e8c5}
 .daily-status{min-height:22px;margin:16px 0 0;color:#dcca96;font-size:14px;line-height:1.5}
 .daily-error-row{display:flex;align-items:center;gap:10px}.daily-error-row p{min-width:0;margin:0;color:#efb3a3;font-size:13px;line-height:1.6;overflow-wrap:anywhere}

@@ -28,9 +28,15 @@ panel.innerHTML = `
     </details>
   </div>
   <form id="daily-form">
-    <div class="daily-edit-tools"><button type="button" id="daily-add" class="daily-icon" title="할 일 추가" aria-label="할 일 추가"><i data-lucide="plus"></i></button><span id="daily-limit"></span></div>
+    <div class="daily-edit-tools">
+      <button type="button" id="daily-add" class="daily-icon" title="할 일 추가" aria-label="할 일 추가"><i data-lucide="plus"></i></button>
+      <span id="daily-limit"></span>
+      <div class="daily-actions">
+        <button type="button" id="daily-cancel">취소</button>
+        <button type="submit" id="daily-save" class="daily-primary">저장</button>
+      </div>
+    </div>
     <div id="daily-inputs"></div>
-    <div class="daily-actions"><button type="button" id="daily-cancel">취소</button><button type="submit" id="daily-save" class="daily-primary">저장</button></div>
   </form>
   <p id="daily-status" class="daily-status" role="status" aria-live="polite"></p>
   <div class="daily-error-row"><p id="daily-error" role="alert"></p><button type="button" id="daily-retry" class="daily-icon" title="다시 불러오기" aria-label="다시 불러오기" hidden><i data-lucide="refresh-cw"></i></button></div>`;
