@@ -46,7 +46,12 @@ try {
   assert.equal($('daily-panel').closest('#calendar'),$('calendar'));
   assert.notEqual(w.document.activeElement,$('daily-inputs').querySelector('input'),'loading the panel does not steal focus');
   const type=(input,value)=>{input.value=value;input.dispatchEvent(new w.Event('input'));};
-  type($('daily-inputs').querySelector('input'),'<b>운동</b>');$('daily-add').click();type($('daily-inputs').lastElementChild.querySelector('input'),'읽기');
+  const inputs = () => [...$('daily-inputs').querySelectorAll('input')];
+  type(inputs()[0],'읽기');
+  $('daily-add').click();
+  assert.equal(w.document.activeElement,inputs()[0]);
+  assert.deepEqual(inputs().map(input=>input.value),['','읽기']);
+  type(inputs()[0],'<b>운동</b>');
   $('daily-form').dispatchEvent(new w.Event('submit',{cancelable:true}));await until(()=>saved.tasks.length===2&&!$('daily-edit').disabled);
   assert.equal($('daily-groups').querySelector('b'),null);assert.equal($('daily-groups').querySelector('span').textContent,'<b>운동</b>');
   $('daily-groups').querySelector('input').click();await until(()=>saved.revision===2&&!$('daily-edit').disabled);
@@ -213,7 +218,13 @@ app=await setup({saved:{...seed(),server_now:'2026-09-12T02:59:59.500Z',tasks:[
   assert.equal($('daily-completed-list').querySelector('.daily-period-badge').textContent,'오전');
   assert.equal($('daily-pm-list').querySelector('.daily-task-note').textContent,'메모');
   $('daily-edit').click();$('daily-add').click();
-  assert.equal($('daily-inputs').lastElementChild.querySelector('select').value,'pm','new tasks default to current KST period');
+  assert.equal($('daily-inputs').firstElementChild.querySelector('select').value,'pm','new tasks default to current KST period');
+  const first = $('daily-inputs').querySelector('input');
+  first.value='새 할 일';first.dispatchEvent(new app.w.Event('input'));
+  $('daily-add').click();
+  assert.equal(app.w.document.activeElement,$('daily-inputs').querySelector('input'));
+  assert.deepEqual([...$('daily-inputs').querySelectorAll('input')].map(input=>input.value),['','새 할 일','오전 미완료','오전 완료','오후 예정']);
+  assert.equal($('daily-inputs').children[2].querySelector('textarea').value,'메모');
 }finally{await app.w.happyDOM.close();}
 app=await setup({saved:{...seed(),server_now:'2026-09-12T02:59:59.500Z',tasks:[{id:'am',title:'오전',period:'am',completed:false}]}});try {
   const {w,$}=app;await until(()=>!$('daily-edit').disabled);$('daily-edit').click();

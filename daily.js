@@ -339,7 +339,13 @@ async function mutate(action, values = {}, focusId, {saveNote = false} = {}) {
   }
 }
 $('daily-cancel').addEventListener('click',() => { if (dirty && !confirm('작성 중인 변경 내용을 버릴까요?')) return; editing = false; dirty = false; draft = []; render(); });
-$('daily-add').addEventListener('click',() => { if (draft.length >= 20) return; draft.push({id:crypto.randomUUID(),title:'',period:currentPeriod()}); dirty = true; render(); $('daily-inputs').lastElementChild.querySelector('input').focus(); });
+$('daily-add').addEventListener('click',() => {
+  if (draft.length >= 20) return;
+  draft.unshift({id:crypto.randomUUID(),title:'',period:currentPeriod()});
+  dirty = true;
+  render();
+  $('daily-inputs').querySelector('input').focus();
+});
 $('daily-edit').addEventListener('click',() => { if (!closeNote()) return; startEdit(); render(); ($('daily-inputs').querySelector('input') || $('daily-add')).focus(); });
 $('daily-form').addEventListener('submit',event => {
   event.preventDefault();
