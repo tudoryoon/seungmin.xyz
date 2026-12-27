@@ -12,8 +12,25 @@
   const done = (record, now = dayKey(new Date())) => record.completed !== false && record.date <= now;
   // One version per effective date keeps past days independent of subsequent edits.
   const routineAt = (versions, key) => versions.find(item => item.date <= key)?.items || defaults;
+  const weeklyGoal = 4;
+  function completedRoutine(versions, checks, key, today) {
+    const checked = checks.get(key)?.checked;
+    if (key > today || !checked?.length) return false;
+    const routine = routineAt(versions, key);
+    return routine.length > 0 && routine.every(item => checked.includes(item.id));
+  }
+  function currentWeek(versions, checks, today) {
+    // Shift calendar dates in UTC after determining today's date in Seoul.
+    const day = date(today);
+    day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7);
+    return Array.from('월화수목금토일', label => {
+      const key = day.toISOString().slice(0, 10);
+      day.setUTCDate(day.getUTCDate() + 1);
+      return {key, label, success:completedRoutine(versions, checks, key, today)};
+    });
+  }
   const dailyId = (key, plan) => `35d110c4-511d-4f45-8b0${plan ? 1 : 2}-0000${key.replaceAll('-', '')}`;
-  window.workoutModel = {defaults, dayKey, done};
+  window.workoutModel = {defaults, dayKey, done, currentWeek};
   window.createWorkoutJournal = ({getRecords, row, save, isBusy}) => {
     const $ = id => document.getElementById(id);
     const cloud = window.journalCloud;
@@ -48,12 +65,39 @@
       versions.sort((a,b) => b.date.localeCompare(a.date));
       return {versions, checks, legacy};
     }
+    function renderWeek(versions, checks, now, loading) {
+      const week = currentWeek(versions, checks, now);
+      const count = week.filter(day => day.success).length;
+      const status = $('workout-week-count');
+      status.textContent = loading ? '불러오는 중…' : `${count} / ${weeklyGoal}회${count >= weeklyGoal ? ' · 목표 달성' : ''}`;
+      $('workout-week-days').replaceChildren(...week.map(({key,label,success}) => {
+        const day = make('li', label);
+        if (key === now) day.setAttribute('aria-current','date');
+        const result = loading ? '확인 중' : success ? '루틴 완료' : key > now ? '예정' : '미완료';
+        day.title = `${key} · ${result}`;
+        day.setAttribute('aria-label', `${label}요일, ${day.title}`);
+        const mark = make('span');
+        if (success) {
+          const icon = make('i'); icon.dataset.lucide = 'check'; mark.append(icon);
+          day.className = 'success';
+        }
+        day.append(mark);
+        return day;
+      }));
+    }
+    let rollover;
     function render() {
       const records = getRecords(), {versions,checks,legacy} = history();
       const now = dayKey(new Date());
+      renderWeek(versions, checks, now, records === null);
+      clearTimeout(rollover);
+      if (document.body.dataset.view === 'workout') {
+        const midnight = Date.parse(now + 'T00:00:00+09:00') + 86400000;
+        rollover = setTimeout(render, Math.max(100, midnight - Date.now() + 50));
+      }
       const blocked = records === null || saving || isBusy() || (cloud && !cloud.ready);
       $('edit-routine').disabled = Boolean(blocked);
-      const activeDays = new Set();
+      let successfulDays = 0;
       const [year, number] = month.split('-').map(Number);
       $('workout-month-title').textContent = `${year}년 ${number}월`;
       const offset = date(`${month}-01`).getUTCDay(), days = new Date(Date.UTC(year, number, 0)).getUTCDate();
@@ -66,7 +110,7 @@
         const entries = legacy.filter(item => item.date === key);
         const count = routineAt(versions,key).filter(item => checks.get(key)?.checked.includes(item.id)).length;
         const completed = entries.filter(item => done(item, now)).length + count;
-        if (completed) activeDays.add(key);
+        if (completedRoutine(versions, checks, key, now)) successfulDays++;
         const button = make('button', undefined, 'day'); button.dataset.date = key;
         button.classList.toggle('today', key === now); button.classList.toggle('selected', key === selected);
         button.setAttribute('aria-pressed', String(key === selected));
@@ -78,7 +122,7 @@
         button.addEventListener('click', () => {selected = key; render(); grid.querySelector(`[data-date="${key}"]`)?.focus({preventScroll:true});});
         grid.append(button);
       }
-      $('workout-summary').textContent = records === null ? '불러오는 중…' : `운동한 날 ${activeDays.size}일`;
+      $('workout-summary').textContent = records === null ? '불러오는 중…' : `루틴 완료 ${successfulDays}일`;
       $('workout-selected-date').textContent = `${Number(selected.slice(5, 7))}월 ${Number(selected.slice(8))}일`;
       const key = selected, items = routineAt(versions,key), checked = checks.get(key)?.checked || [];
       $('routine-count').textContent = records === null ? '' : `${items.filter(item=>checked.includes(item.id)).length} / ${items.length}`;

@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="library.css?v=20260924-2">
   <link rel="stylesheet" href="daily.css?v=20261204-1">
   <link rel="stylesheet" href="google-calendar.css?v=20260924-2">
-  <link rel="stylesheet" href="workout.css?v=20261227-1">
+  <link rel="stylesheet" href="workout.css?v=20261227-3">
   <link rel="stylesheet" href="notebook.css?v=20260924-3">
   <link rel="stylesheet" href="market-checklist.css?v=20261215-1">
   <link rel="stylesheet" href="calendar-holidays.css?v=20260929-1">
@@ -114,6 +114,10 @@
           <p id="workout-summary" class="workout-summary" role="status"></p>
         </div>
         <aside class="day-agenda">
+          <section class="workout-week" aria-labelledby="workout-week-title">
+            <div class="routine-heading"><h2 id="workout-week-title">이번 주 운동</h2><span id="workout-week-count" role="status"></span></div>
+            <ol id="workout-week-days"></ol>
+          </section>
           <div class="routine-heading"><h2 id="workout-selected-date"></h2><span id="routine-count" role="status"></span></div>
           <div id="routine-list"></div>
           <div id="workout-list"></div>
@@ -212,7 +216,7 @@
   <script type="module" src="journal-gate.js?v=20260924-2"></script>
   <script src="cloud.js?v=20260924-5" defer></script>
   <script src="vendor/lucide.js" defer></script>
-  <script src="workout.js?v=20261227-1" defer></script>
+  <script src="workout.js?v=20261227-3" defer></script>
   <script src="calendar-holidays.js?v=20260929-1" defer></script>
   <script src="journal.js?v=20261227-1" defer></script>
   <script src="notebook.js?v=20261216-1" defer></script>

@@ -25,6 +25,15 @@ const field = i => $('routine-fields').querySelectorAll('input')[i];
 try {
   w.eval(source);
   const model = w.workoutModel;
+  const full = model.defaults.map(item=>item.id);
+  const checks = new Map(['2026-12-27','2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02'].map(key=>[key,{checked:full}]));
+  const versions = [{date:'2027-01-01',items:[{id:'new'}]}];
+  const week = model.currentWeek(versions,checks,'2027-01-01');
+  assert.equal(week[0].key,'2026-12-28');
+  assert.equal(week[6].key,'2027-01-03');
+  assert.equal(week.filter(day=>day.success).length,4);
+  assert.equal(model.currentWeek([],checks,'2027-01-01').filter(day=>day.success).length,5);
+  assert.equal(model.currentWeek([],checks,'2027-01-04').some(day=>day.success),false);
   assert.equal(model.dayKey(new Date('2026-09-13T15:00:00Z')), '2026-09-14');
   const today = model.dayKey(new Date());
   rows = [{id:'legacy',kind:'workout',type:'근력',title:'원래 기록',date:today,duration:20,notes:'유지'}];
@@ -38,6 +47,15 @@ try {
   assert.equal($('record-notes').value,'유지');$('close-editor').click();
   check(0).click();await until(()=>!check(0).disabled);
   assert.equal($('routine-count').textContent,'1 / 4');
+  assert.equal($('workout-week-count').textContent,'0 / 4회');
+  for (const i of [1,2,3]) {check(i).click();await until(()=>!check(i).disabled);}
+  assert.equal($('workout-week-count').textContent,'1 / 4회');
+  assert.equal($('workout-week-days').querySelectorAll('.success').length,1);
+  $('workout-previous').click();
+  assert.equal($('workout-week-count').textContent,'1 / 4회');
+  $('workout-today').click();
+  for (const i of [3,2,1]) {check(i).click();await until(()=>!check(i).disabled);}
+  assert.equal($('workout-week-count').textContent,'0 / 4회');
   check(1).click();await until(()=>!check(1).disabled);
   check(0).click();await until(()=>!check(0).disabled);
   assert.equal(check(0).checked,false);assert.equal(check(1).checked,true);

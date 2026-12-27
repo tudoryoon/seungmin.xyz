@@ -13,6 +13,15 @@
 #workout-list .record button{width:36px;height:36px;min-height:36px;padding:8px}
 
 .routine-heading {display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.workout-week {border-bottom:1px solid #34464b;padding-bottom:18px;margin-bottom:14px}
+#workout-week-count {color:#b7ebd5;font-size:14px;font-variant-numeric:tabular-nums}
+#workout-week-days {display:grid;grid-template-columns:repeat(7,1fr);list-style:none;margin:0;padding:0}
+#workout-week-days li {display:grid;justify-items:center;gap:8px;color:#a9bdc0;font-size:13px}
+#workout-week-days [aria-current] {color:#f2d79e;font-weight:600}
+#workout-week-days span {display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1px solid #456062}
+#workout-week-days [aria-current] span {border-color:currentColor}
+#workout-week-days .success span {background:#a3dec7;border-color:#a3dec7;color:#10231e}
+#workout-week-days .success svg {width:15px;height:15px;stroke-width:3}
 #workout .routine-heading h2 {margin:0;line-height:42px}
 #routine-count,.routine-mark {color:#b7ebd5;font-variant-numeric:tabular-nums;font-size:14px}
 .routine-row {display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:56px;padding:10px 0;border-bottom:1px solid #34464b;cursor:pointer;font-size:15px;overflow-wrap:anywhere}
