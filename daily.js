@@ -5,7 +5,10 @@ import { createDailyHistory } from './daily-history.js?v=20261202-1';
 const client = window.realmClient;
 const panel = document.getElementById('daily-panel');
 panel.innerHTML = `
-  <header class="daily-heading"><div><p id="daily-date"></p><h2 id="daily-title" tabindex="-1">오늘 할 일</h2></div></header>
+  <header class="daily-heading">
+    <div><p id="daily-date"></p><h2 id="daily-title" tabindex="-1">오늘 할 일</h2></div>
+    <div id="daily-view-actions" hidden><button type="button" id="daily-edit" class="daily-icon" title="할 일 수정" aria-label="할 일 수정"><i data-lucide="pencil"></i></button></div>
+  </header>
   <div class="daily-summary"><span id="daily-progress">0 / 0</span><span data-player-level>LV. …</span></div>
   <progress id="daily-meter" max="1" value="0" aria-label="오늘 완료한 할 일"></progress>
   <div id="daily-groups">
@@ -24,11 +27,11 @@ panel.innerHTML = `
       <ul id="daily-completed-list" class="daily-list" aria-labelledby="daily-completed-title"></ul>
     </details>
   </div>
-  <form id="daily-form"><div id="daily-inputs"></div>
+  <form id="daily-form">
     <div class="daily-edit-tools"><button type="button" id="daily-add" class="daily-icon" title="할 일 추가" aria-label="할 일 추가"><i data-lucide="plus"></i></button><span id="daily-limit"></span></div>
+    <div id="daily-inputs"></div>
     <div class="daily-actions"><button type="button" id="daily-cancel">취소</button><button type="submit" id="daily-save" class="daily-primary">저장</button></div>
   </form>
-  <div id="daily-view-actions" class="daily-actions"><button type="button" id="daily-edit" class="daily-icon" title="할 일 수정" aria-label="할 일 수정"><i data-lucide="pencil"></i></button></div>
   <p id="daily-status" class="daily-status" role="status" aria-live="polite"></p>
   <div class="daily-error-row"><p id="daily-error" role="alert"></p><button type="button" id="daily-retry" class="daily-icon" title="다시 불러오기" aria-label="다시 불러오기" hidden><i data-lucide="refresh-cw"></i></button></div>`;
 const $ = id => document.getElementById(id);
